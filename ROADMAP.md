@@ -1,0 +1,177 @@
+# Roadmap
+
+Everything planned for Layerloft, grouped by area. Each feature is broken into pieces small enough to build in one PR.
+
+**How to read it**
+
+- `[x]` done and merged. `[~]` in an open PR. `[ ]` not started.
+- **(owner)** asked for by the owner. **(idea)** suggested by Claude, not yet confirmed. Items with no tag are part of the core plan.
+- **Needs:** pieces that must exist first. **Decision:** something the owner still has to settle.
+- Keep this file up to date. When a PR finishes, adds, or changes an item, update just that item in the same PR. If that would conflict with another open PR, make a small follow-up PR instead.
+
+## Suggested build order
+
+1. Watched-folder settings (area 5), so folders no longer need the API.
+2. Multi-part model layout (area 3), before tags and the viewer depend on the old one.
+3. 3D viewer and thumbnails (area 8).
+4. Tags, notes, and search (area 9).
+5. Login and safe network access (area 11), before exposing Layerloft beyond one computer.
+6. Docker and the GitHub Pages demo (area 12).
+
+The rest can be done in any order.
+
+## 1. Project foundation
+
+- [x] Public repo, AGPL-3.0 license, AGENTS.md rules for AI agents
+- [x] Monorepo with `shared`, `server`, `web`; TypeScript, ESLint, Prettier
+- [x] GitHub Actions CI: format, lint, typecheck, test, build
+- [x] Unit and API tests (server and web)
+- [ ] Branch protection on `main`: require a PR, block force-push and deletion, no bypass. **Owner action in GitHub settings.**
+- [ ] Release process: version numbers, changelog, tagged releases
+- [ ] Upgrade to TypeScript 7 when typescript-eslint supports it (pinned to 6.0.3 for now)
+- [ ] Refresh the stale "tech stack has not been chosen yet" paragraph in AGENTS.md
+
+## 2. Data storage
+
+- [x] SQLite database with versioned migrations
+- [x] Refuses to open a database written by a newer version
+- [ ] Automatic backup of the database, and always one before a migration runs (idea)
+- [ ] Export and import of tags, notes, and other organizing data as a plain file, so nothing is locked in (idea)
+- [ ] New tables, added by the features that need them:
+  - [ ] tags and model-tag links
+  - [ ] notes
+  - [ ] collections
+  - [ ] model sources (site, creator, link, license)
+  - [ ] attached files
+  - [ ] print history
+
+## 3. Models and files
+
+- [ ] **Multi-part models (owner).** One model entry can have several files, for example a puzzle that comes as one zip with six pieces.
+  - [ ] Database layout: a model has one or more files. Do this before tags exist, because tags attach to models.
+  - [ ] Scanner: a zip in a watched folder becomes one model. The zip is read in place, never extracted.
+  - [ ] Detail page lists every piece, with its own size and type.
+  - [ ] Viewer shows the pieces, one at a time or together (see area 8).
+  - [ ] Decision: should a folder of loose files ever count as one model? Today each file is its own model.
+- [ ] **Read project info inside a 3MF (owner).** Read the data inside a 3MF when it has it.
+  - [ ] Standard 3MF information: title, designer, license, units, colors
+  - [ ] Slicer project data: plates, print settings, filament colors (Bambu Studio and OrcaSlicer files)
+  - [ ] Show it on the detail page
+- [ ] Model facts: dimensions, volume, estimated filament use (idea)
+- [ ] Attached files per model: photos, instructions, sliced G-code (idea)
+- [ ] Duplicate finder: group files with the same hash (idea). Needs nothing new, the scanner already hashes every file.
+
+## 4. Scanning
+
+- [x] Read-only scanner with SHA-256 hashing; skips files whose size and date did not change
+- [x] Moved files are recognized by hash and keep their identity
+- [x] Missing files are kept and marked, and restored if they come back
+- [x] Identical copies are tracked separately
+- [ ] Remember when the last scan ran, and show "Last scan 5 minutes ago" in the UI
+- [ ] Automatic rescans: on a schedule, or by watching the folders for changes
+- [ ] Scan progress while a scan runs
+- [ ] Detect ZIP, 3MF and other containers during a scan (shared with area 3)
+
+## 5. Watched folders and adding models
+
+- [x] Add a watched folder through the API
+- [ ] **Settings screen for watched folders (the next feature)**
+  - [ ] Server: remove a watched folder. Models from it are marked missing, nothing is deleted from disk.
+  - [ ] Server: folder-browser endpoint, so the screen can pick a folder on the server
+  - [ ] UI: list, add, and remove folders
+  - [ ] UI: per-folder options (include subfolders, file types)
+- [ ] Manual add, by reference: add a single file without watching its folder. Needs the folder-browser endpoint.
+- [ ] Manual add, by copying: copy the file into a Layerloft-managed folder
+  - [ ] Decision: where the managed folder lives and who may write to it. This is the one place Layerloft writes model files, so AGENTS.md needs a rule for it first.
+- [ ] Import a zip as a single multi-part model (shared with area 3)
+
+## 6. Library views
+
+- [x] Card grid and compact list, with a toggle that is remembered
+- [x] Present, Missing, and All tabs with counts
+- [x] Scan button with a summary of what changed
+- [x] Empty and error states
+- [x] Light and dark theme that follows the system
+- [~] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch (PR #5)
+- [ ] Sort: name, date added, size, type, folder (idea)
+- [ ] Filter by file type, size, folder, creator, or source (idea)
+- [ ] Model detail page
+- [ ] Bulk select and bulk actions
+- [ ] Favorites (idea)
+- [ ] Print status: to print, printed, failed (idea)
+
+## 7. Model information, sources, and creators
+
+- [ ] **Edit model information (owner), only where allowed.** Editing changes Layerloft's own data, never the file.
+  - [ ] Editable fields: name, notes, creator, source link, license
+  - [ ] A per-model lock. Locked models cannot be edited.
+  - [ ] Needs the login and permissions work in area 11.
+- [ ] **Creator and source (owner).** Where a model came from, such as Thingiverse, Printables, MakerWorld, or "made by me".
+  - [ ] Store the creator and source per model
+  - [ ] Sort and filter by creator or source
+  - [ ] Source link and license shown on the detail page (idea)
+- [ ] **Download from online model sites (owner).**
+  - [ ] Thingiverse
+  - [ ] Printables
+  - [ ] MakerWorld
+  - [ ] Downloaded models use the site's details (name, creator, license, images, link) and are locked from editing.
+  - [ ] Decision: which sites allow this under their terms and API rules, and which need an account or key. Check each one before building it.
+  - [ ] This is the first feature that needs the internet. It must stay opt-in, and nothing about your library may be sent anywhere.
+
+## 8. 3D viewing
+
+- [ ] In-browser viewer with three.js
+  - [ ] STL
+  - [ ] OBJ
+  - [ ] 3MF, including its colors
+  - [ ] STEP (harder, needs a converter)
+  - [ ] Orbit, zoom, pan, reset view
+- [ ] Thumbnails
+  - [ ] Use the preview image stored inside a 3MF when there is one
+  - [ ] Render the others, on the server or in the browser
+  - [ ] Cache thumbnails outside the model folders
+- [ ] Viewer for each piece of a multi-part model (needs area 3)
+- [ ] Measuring tool (idea)
+- [ ] Wireframe and overhang views (idea)
+- [ ] Check the model against your printer's bed size (idea)
+
+## 9. Organizing and finding
+
+- [ ] Tags: create, rename, delete, add to models, remove from models
+- [ ] Notes per model
+- [ ] Search by name, tag, creator, and notes
+- [ ] Collections (idea)
+- [ ] Smart collections: saved searches such as "untagged" or "added this week" (idea)
+- [ ] Tag and collection export and import (shared with area 2)
+
+## 10. Print workflow
+
+- [ ] Open a model in your slicer, or download it from the app (idea)
+- [ ] Print history per model: date, filament, settings, notes, photo of the result (idea)
+
+## 11. Access and security
+
+- [x] Server listens on localhost only by default
+- [ ] Login and sessions
+- [ ] Permissions, so that "only if allowed" editing has something to check (needs login)
+- [ ] Safe access from other computers on your network, with HTTPS
+- [ ] Access over the internet through a third-party service
+  - [ ] Decision: which service, and what must be protected before anything is exposed
+
+## 12. Running and sharing
+
+- [~] One command to build and start everything: `./start.sh` (PR #5)
+- [~] The server serves the built UI (PR #5)
+- [ ] Dockerfile, plus a compose example with the library folders mounted read-only
+- [ ] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off
+  - [ ] A static data adapter for the web app (the UI already talks to the data through one interface)
+  - [ ] Build and deploy the demo from CI
+- [ ] Installable phone web app, or PWA (idea)
+- [ ] Native Android app. Decision: whether the PWA is enough.
+
+## 13. Testing and sample data
+
+- [~] Sample models: the traffic cone as STL, OBJ, 3MF, and a zip of its three parts (PR #5)
+- [~] Samples hide automatically once your own models appear, with a switch to show them again (PR #5)
+- [ ] Test fixtures for broken or unusual files: an empty file, a truncated STL, a zip with no models
+- [ ] Browser-level tests for the UI (idea)
