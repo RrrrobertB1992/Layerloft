@@ -44,7 +44,7 @@ The tech stack has not been chosen yet. Do not introduce a framework, language o
 
 - Never write to or delete a user's model library files. Treat the library as read-only unless the user explicitly takes an action that changes it.
 - Keep data local-first. Do not upload models or metadata anywhere.
-- Do not commit the owner's models or large STL/3MF files. Keep test fixtures tiny, and record where any sample file came from and its license.
+- Do not commit the owner's models or large STL/3MF files. Keep test fixtures tiny, and record where any sample file came from and its license. The one exception is `samples/`: the owner's own models, licensed CC BY 4.0, that ship with the app. Add to it only when the owner asks.
 - Store the library index in an open, documented format (for example JSON or SQLite) and change it only through versioned migrations, so an update never corrupts a library.
 - User-facing string option values are single camelCase words (for example `wholeArm`, not `whole arm`).
 
