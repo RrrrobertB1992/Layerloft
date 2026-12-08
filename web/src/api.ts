@@ -1,4 +1,10 @@
-import type { Model, ModelsResponse, ScanResponse, ScanSummary } from '@layerloft/shared';
+import type {
+  Model,
+  ModelsResponse,
+  SamplesResponse,
+  ScanResponse,
+  ScanSummary,
+} from '@layerloft/shared';
 
 /**
  * Everything the UI needs from the library. The UI only talks to this
@@ -7,6 +13,8 @@ import type { Model, ModelsResponse, ScanResponse, ScanSummary } from '@layerlof
  */
 export interface LibraryApi {
   listModels(): Promise<Model[]>;
+  /** The sample models that ship with Layerloft. */
+  listSamples(): Promise<Model[]>;
   scan(): Promise<ScanSummary>;
 }
 
@@ -31,6 +39,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export const httpApi: LibraryApi = {
   async listModels() {
     return (await request<ModelsResponse>('/api/models')).models;
+  },
+  async listSamples() {
+    return (await request<SamplesResponse>('/api/samples')).samples;
   },
   async scan() {
     return (await request<ScanResponse>('/api/scan', { method: 'POST' })).summary;

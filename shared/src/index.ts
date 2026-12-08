@@ -49,8 +49,10 @@ export type ModelStatus = 'present' | 'missing';
 /**
  * `scan`: found by scanning a folder.
  * `manual`: added by hand (not implemented yet).
+ * `sample`: ships with Layerloft in its `samples` folder. Samples are never
+ * stored in the library database and cannot be changed.
  */
-export type ModelSource = 'scan' | 'manual';
+export type ModelSource = 'scan' | 'manual' | 'sample';
 
 export interface Model {
   id: number;
@@ -73,6 +75,11 @@ export interface Model {
 
 export interface ModelsResponse {
   models: Model[];
+}
+
+/** Response body of `GET /api/samples`. Sample ids are negative. */
+export interface SamplesResponse {
+  samples: Model[];
 }
 
 /** What a scan changed. */

@@ -2,6 +2,7 @@ import type { Model } from '@layerloft/shared';
 import { fileTypeLabel, folderName, formatBytes, parentFolder } from '../format';
 import { CubeIcon } from './CubeIcon';
 import { missingLabel } from './modelLabels';
+import { SampleBadge } from './SampleBadge';
 
 export function ModelGrid({ models }: { models: Model[] }) {
   return (
@@ -21,9 +22,15 @@ export function ModelGrid({ models }: { models: Model[] }) {
               <p className={missing === null ? 'card-meta' : 'card-meta card-meta-missing'}>
                 {missing ?? formatBytes(model.size)}
               </p>
-              <p className="card-folder" title={parentFolder(model.path)}>
-                {folderName(model.path)}
-              </p>
+              {model.source === 'sample' ? (
+                <p className="card-folder">
+                  <SampleBadge />
+                </p>
+              ) : (
+                <p className="card-folder" title={parentFolder(model.path)}>
+                  {folderName(model.path)}
+                </p>
+              )}
             </div>
           </li>
         );

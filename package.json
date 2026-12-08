@@ -17,6 +17,7 @@
   "scripts": {
     "dev:server": "npm run build -w shared && npm run dev -w server",
     "dev:web": "npm run build -w shared && npm run dev -w web",
+    "start": "npm run build && npm run start -w server",
     "build": "npm run build -w shared && npm run build -w server && npm run build -w web",
     "typecheck": "npm run build -w shared && npm run typecheck -w server && npm run typecheck -w web",
     "lint": "eslint .",

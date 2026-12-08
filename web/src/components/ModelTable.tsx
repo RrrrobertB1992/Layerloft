@@ -1,6 +1,7 @@
 import type { Model } from '@layerloft/shared';
 import { fileTypeLabel, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
+import { SampleBadge } from './SampleBadge';
 
 export function ModelTable({ models }: { models: Model[] }) {
   return (
@@ -23,6 +24,7 @@ export function ModelTable({ models }: { models: Model[] }) {
               <tr key={model.id} className={missing === null ? undefined : 'row-missing'}>
                 <th scope="row" className="cell-name" title={model.name}>
                   {model.name}
+                  {model.source === 'sample' && <SampleBadge />}
                 </th>
                 <td>{fileTypeLabel(model.name)}</td>
                 <td>{formatBytes(model.size)}</td>

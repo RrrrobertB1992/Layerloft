@@ -10,6 +10,7 @@ type Filter = 'all' | 'present' | 'missing';
 type View = 'grid' | 'list';
 
 const VIEW_STORAGE_KEY = 'layerloft.view';
+const SAMPLES_STORAGE_KEY = 'layerloft.showSamples';
 
 function readStoredView(): View {
   try {
@@ -28,12 +29,30 @@ function storeView(view: View): void {
   }
 }
 
+function readStoredShowSamples(): boolean {
+  try {
+    return localStorage.getItem(SAMPLES_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function storeShowSamples(show: boolean): void {
+  try {
+    localStorage.setItem(SAMPLES_STORAGE_KEY, String(show));
+  } catch {
+    // Not being able to remember the choice is fine.
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 export function App({ api }: { api: LibraryApi }) {
   const [models, setModels] = useState<Model[] | null>(null);
+  const [samples, setSamples] = useState<Model[]>([]);
+  const [showSamples, setShowSamples] = useState(readStoredShowSamples);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [view, setView] = useState<View>(readStoredView);
@@ -43,7 +62,13 @@ export function App({ api }: { api: LibraryApi }) {
 
   const refresh = useCallback(async () => {
     try {
-      setModels(await api.listModels());
+      // The samples are a bonus. If they can't be loaded, the library still works.
+      const [list, sampleList] = await Promise.all([
+        api.listModels(),
+        api.listSamples().catch((): Model[] => []),
+      ]);
+      setModels(list);
+      setSamples(sampleList);
       setLoadError(null);
     } catch (error) {
       setLoadError(errorMessage(error));
@@ -52,10 +77,11 @@ export function App({ api }: { api: LibraryApi }) {
 
   useEffect(() => {
     let cancelled = false;
-    api.listModels().then(
-      (list) => {
+    Promise.all([api.listModels(), api.listSamples().catch((): Model[] => [])]).then(
+      ([list, sampleList]) => {
         if (!cancelled) {
           setModels(list);
+          setSamples(sampleList);
           setLoadError(null);
         }
       },
@@ -87,24 +113,35 @@ export function App({ api }: { api: LibraryApi }) {
     }
   }
 
+  function chooseShowSamples(show: boolean) {
+    setShowSamples(show);
+    storeShowSamples(show);
+  }
+
   function chooseView(next: View) {
     setView(next);
     storeView(next);
   }
 
-  const presentCount = models?.filter((model) => model.status === 'present').length ?? 0;
-  const missingCount = models?.filter((model) => model.status === 'missing').length ?? 0;
+  // Samples show while the library is empty, so there is something to look at.
+  // Once the library has models they hide, unless you switch them back on.
+  const samplesShown =
+    models !== null && samples.length > 0 && (models.length === 0 || showSamples);
+  const all = models === null ? null : samplesShown ? [...models, ...samples] : models;
+  const onlySamples = samplesShown && models !== null && models.length === 0;
+
+  const presentCount = all?.filter((model) => model.status === 'present').length ?? 0;
+  const missingCount = all?.filter((model) => model.status === 'missing').length ?? 0;
   const visible =
-    models === null ? [] : filter === 'all' ? models : models.filter((m) => m.status === filter);
+    all === null ? [] : filter === 'all' ? all : all.filter((m) => m.status === filter);
 
   let emptyKind: EmptyKind | null = null;
-  if (models !== null && visible.length === 0) {
-    emptyKind =
-      models.length === 0 ? 'library' : filter === 'missing' ? 'no-missing' : 'no-present';
+  if (all !== null && visible.length === 0) {
+    emptyKind = all.length === 0 ? 'library' : filter === 'missing' ? 'no-missing' : 'no-present';
   }
 
   const tabs: { filter: Filter; label: string; count: number }[] = [
-    { filter: 'all', label: 'All', count: models?.length ?? 0 },
+    { filter: 'all', label: 'All', count: all?.length ?? 0 },
     { filter: 'present', label: 'Present', count: presentCount },
     { filter: 'missing', label: 'Missing', count: missingCount },
   ];
@@ -191,7 +228,24 @@ export function App({ api }: { api: LibraryApi }) {
                 List
               </button>
             </div>
+            {samples.length > 0 && models.length > 0 && (
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={showSamples}
+                  onChange={(event) => chooseShowSamples(event.target.checked)}
+                />
+                Show samples
+              </label>
+            )}
           </div>
+
+          {onlySamples && (
+            <p className="notice notice-info">
+              These are sample models. Add a watched folder and scan, and your own models will
+              appear here instead.
+            </p>
+          )}
 
           {emptyKind !== null ? (
             <EmptyState kind={emptyKind} />

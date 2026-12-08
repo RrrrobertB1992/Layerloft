@@ -46,6 +46,7 @@ const noChanges: ScanSummary = {
 function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
   return {
     listModels: vi.fn().mockResolvedValue([benchy, gear, clip]),
+    listSamples: vi.fn().mockResolvedValue([]),
     scan: vi.fn().mockResolvedValue(noChanges),
     ...overrides,
   };
@@ -191,6 +192,78 @@ describe('when the server cannot be reached', () => {
     expect(alert.textContent).toContain('Failed to fetch');
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('benchy.stl')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('sample models', () => {
+  const cone = model({
+    id: -1,
+    name: 'traffic-cone.stl',
+    path: '/app/samples/traffic-cone.stl',
+    source: 'sample',
+  });
+
+  it('shows the samples, with a note, while the library is empty', async () => {
+    const api = fakeApi({
+      listModels: vi.fn().mockResolvedValue([]),
+      listSamples: vi.fn().mockResolvedValue([cone]),
+    });
+    render(<App api={api} />);
+
+    expect(await screen.findByText('traffic-cone.stl')).toBeTruthy();
+    expect(screen.getByText('Sample')).toBeTruthy();
+    expect(screen.getByText(/These are sample models/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Show samples' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Start your library' })).toBeNull();
+  });
+
+  it('hides the samples once the library has models, unless you turn them on', async () => {
+    const api = fakeApi({ listSamples: vi.fn().mockResolvedValue([cone]) });
+    render(<App api={api} />);
+    await screen.findByText('benchy.stl');
+
+    expect(screen.queryByText('traffic-cone.stl')).toBeNull();
+    expect(screen.queryByText(/These are sample models/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'All 3' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show samples' }));
+
+    expect(screen.getByText('traffic-cone.stl')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'All 4' })).toBeTruthy();
+    expect(screen.queryByText(/These are sample models/)).toBeNull();
+  });
+
+  it('remembers that you turned the samples on', async () => {
+    const api = fakeApi({ listSamples: vi.fn().mockResolvedValue([cone]) });
+    const first = render(<App api={api} />);
+    await screen.findByText('benchy.stl');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show samples' }));
+    first.unmount();
+
+    render(<App api={api} />);
+
+    expect(await screen.findByText('traffic-cone.stl')).toBeTruthy();
+  });
+
+  it('marks samples in the list view too', async () => {
+    const api = fakeApi({
+      listModels: vi.fn().mockResolvedValue([]),
+      listSamples: vi.fn().mockResolvedValue([cone]),
+    });
+    localStorage.setItem('layerloft.view', 'list');
+    render(<App api={api} />);
+
+    const table = await screen.findByRole('table');
+
+    expect(within(table).getByText('Sample')).toBeTruthy();
+  });
+
+  it('still shows the library when the samples cannot be loaded', async () => {
+    const api = fakeApi({ listSamples: vi.fn().mockRejectedValue(new Error('nope')) });
+    render(<App api={api} />);
 
     expect(await screen.findByText('benchy.stl')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();

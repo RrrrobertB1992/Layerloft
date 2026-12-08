@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -6,19 +7,27 @@ import {
   type AddFolderRequest,
   type FoldersResponse,
   type HealthResponse,
+  type Model,
   type ModelStatus,
   type ModelsResponse,
+  type SamplesResponse,
   type ScanResponse,
 } from '@layerloft/shared';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db/database.js';
 import { addFolder, listFolders, listModels } from './library/repository.js';
+import { listSamples } from './library/samples.js';
 import { scanLibrary } from './library/scanner.js';
 
 export interface ServerOptions {
   /** The library database. The server closes it when the server closes. */
   db: Db;
   logger?: boolean;
+  /** Folder with the sample models. Without it there are no samples. */
+  samplesDir?: string;
+  /** Folder with the built web UI. It is served at / if the folder exists. */
+  webDir?: string;
 }
 
 function normalizeExtensions(extensions: readonly string[]): string[] {
@@ -38,6 +47,8 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     ajv: { customOptions: { removeAdditional: false } },
   });
   let scanning = false;
+  // The samples never change while the server runs, so look at them once.
+  let samples: Promise<Model[]> | undefined;
 
   app.addHook('onClose', async () => {
     db.close();
@@ -121,6 +132,14 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     },
   );
 
+  app.get('/api/samples', async (): Promise<SamplesResponse> => {
+    if (options.samplesDir === undefined) {
+      return { samples: [] };
+    }
+    samples ??= listSamples(options.samplesDir);
+    return { samples: await samples };
+  });
+
   app.post('/api/scan', async (_request, reply): Promise<ScanResponse | void> => {
     if (scanning) {
       return reply.code(409).send({ error: 'a scan is already running' });
@@ -132,6 +151,10 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       scanning = false;
     }
   });
+
+  if (options.webDir !== undefined && existsSync(options.webDir)) {
+    void app.register(fastifyStatic, { root: options.webDir });
+  }
 
   return app;
 }
