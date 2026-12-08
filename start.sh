@@ -14,8 +14,10 @@ if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); proce
   exit 1
 fi
 
-if [ ! -d node_modules ]; then
-  echo "Installing dependencies (first run only)..."
+# Install on the first run, and again whenever the dependency list has changed
+# since the last install (for example after switching to a newer version).
+if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+  echo "Installing dependencies..."
   npm ci
 fi
 
