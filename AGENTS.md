@@ -13,10 +13,11 @@ The tech stack has not been chosen yet. Do not introduce a framework, language o
 - Never push to `main`. All changes go through a pull request.
 - Create the pull requests yourself. Never approve a PR and never merge one unless the owner tells you to, in so many words.
 - One branch and one PR per feature. Keep PRs small enough to test one at a time. Do not bundle unrelated changes.
-- A PR may also contain bug fixes, as long as the fix is for something the owner would consider broken, such as the app being hard to start or a screen showing wrong information. Say in the PR description which part is the fix. This does not cover refactors, cleanups or extra features.
+- A PR may also contain bug fixes, as long as the fix is for something the owner would consider broken, such as the app being hard to start or a screen showing wrong information. Say in the PR description which part is the fix. This does not cover refactors, cleanups or extra features. Bug fixes can be added to a PR the owner has already started testing.
 - Start every branch from a freshly fetched `origin/main`. Do not build on an unmerged branch unless told to.
 - Several PRs may be open at the same time, as long as they do not conflict. Before opening a PR, list the open PRs and the lines each one changes (`gh api repos/RrrrobertB1992/Layerloft/pulls/<number>/files` shows each file's changed hunks). Do not open the new PR if it changes the same function or the same lines as an open PR, or lines right next to them. Changes in different files, or in different parts of the same file, are fine. Two PRs that both add or change dependencies conflict, because they both change `package.json` and `package-lock.json`. If a change would conflict, tell the owner and wait until the other PR is merged.
-- A feature that needs code from an unmerged PR has to wait for that PR to be merged. Check again for conflicts whenever you push more commits to an open PR.
+- A feature that needs code from an unmerged PR waits for that PR to be merged, unless the owner asks for it by name. In that case, branch from the other PR's branch and make that branch the new PR's base, so the diff shows only the new work. Start the description with "Depends on #N, merge that first". Give the owner test commands that fetch and check out only the new branch, which already includes the other PR's commits. When the other PR is merged, change the new PR's base to `main`.
+- Check again for conflicts whenever you push more commits to an open PR.
 - Never force-push, rewrite shared history, or delete branches unless asked.
 - Use descriptive branch names and commit messages. Each PR description says what changed, why, and how to test it.
 - The owner is the commit author. The AI tool may be the committer.
