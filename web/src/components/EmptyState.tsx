@@ -7,8 +7,7 @@ export function EmptyState({ kind }: { kind: EmptyKind }) {
         <h2>Start your library</h2>
         <p>Layerloft lists the models it finds in your watched folders.</p>
         <p>
-          Adding folders from this screen is coming soon. For now, add one with the API (see the
-          README), then select Scan now.
+          Add a folder in <a href="#/settings">Settings</a>, then select Scan now.
         </p>
       </div>
     );

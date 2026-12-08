@@ -1,7 +1,7 @@
 import type { Folder, ModelsResponse, ScanResponse } from '@layerloft/shared';
 import type { FastifyInstance } from 'fastify';
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/app.js';
@@ -137,5 +137,137 @@ describe('POST /api/scan and GET /api/models', () => {
     const response = await app.inject({ method: 'GET', url: '/api/models?status=bogus' });
 
     expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('GET /api/folders counts', () => {
+  it('counts the models in each folder and how many are missing', async () => {
+    writeFileSync(path.join(root, 'a.stl'), 'a');
+    writeFileSync(path.join(root, 'b.stl'), 'b');
+    await addFolder({ path: root });
+    await app.inject({ method: 'POST', url: '/api/scan' });
+    unlinkSync(path.join(root, 'b.stl'));
+    await app.inject({ method: 'POST', url: '/api/scan' });
+
+    const response = await app.inject({ method: 'GET', url: '/api/folders' });
+
+    expect(response.json<{ folders: Folder[] }>().folders[0]).toMatchObject({
+      path: root,
+      modelCount: 2,
+      missingCount: 1,
+    });
+  });
+});
+
+describe('DELETE /api/folders/:id', () => {
+  it('removes the folder, marks its models missing, and leaves the files alone', async () => {
+    const file = path.join(root, 'a.stl');
+    writeFileSync(file, 'a');
+    const folder = (await addFolder({ path: root })).json<Folder>();
+    await app.inject({ method: 'POST', url: '/api/scan' });
+
+    const response = await app.inject({
+      method: 'DELETE',
+      url: `/api/folders/${folder.id}`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ markedMissing: 1 });
+    expect(existsSync(file)).toBe(true);
+    const folders = await app.inject({ method: 'GET', url: '/api/folders' });
+    expect(folders.json<{ folders: Folder[] }>().folders).toEqual([]);
+    const models = await app.inject({ method: 'GET', url: '/api/models' });
+    expect(models.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['missing']);
+  });
+
+  it('keeps the models missing on the next scan, and restores them when the folder returns', async () => {
+    writeFileSync(path.join(root, 'a.stl'), 'a');
+    const folder = (await addFolder({ path: root })).json<Folder>();
+    await app.inject({ method: 'POST', url: '/api/scan' });
+    await app.inject({ method: 'DELETE', url: `/api/folders/${folder.id}` });
+
+    await app.inject({ method: 'POST', url: '/api/scan' });
+    const afterScan = await app.inject({ method: 'GET', url: '/api/models' });
+    expect(afterScan.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['missing']);
+
+    await addFolder({ path: root });
+    const rescan = await app.inject({ method: 'POST', url: '/api/scan' });
+    expect(rescan.json<ScanResponse>().summary.restored).toBe(1);
+    const afterRestore = await app.inject({ method: 'GET', url: '/api/models' });
+    expect(afterRestore.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['present']);
+  });
+
+  it('keeps models that are also inside another watched folder', async () => {
+    const inner = path.join(root, 'inner');
+    mkdirSync(inner);
+    writeFileSync(path.join(inner, 'a.stl'), 'a');
+    const outer = (await addFolder({ path: root })).json<Folder>();
+    await addFolder({ path: inner });
+    await app.inject({ method: 'POST', url: '/api/scan' });
+
+    const response = await app.inject({
+      method: 'DELETE',
+      url: `/api/folders/${outer.id}`,
+    });
+
+    expect(response.json()).toEqual({ markedMissing: 0 });
+    await app.inject({ method: 'POST', url: '/api/scan' });
+    const models = await app.inject({ method: 'GET', url: '/api/models' });
+    expect(models.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['present']);
+  });
+
+  it('answers 404 for an unknown folder and 400 for a bad id', async () => {
+    expect((await app.inject({ method: 'DELETE', url: '/api/folders/99' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: '/api/folders/abc' })).statusCode).toBe(400);
+  });
+});
+
+describe('GET /api/browse', () => {
+  function browse(folderPath?: string) {
+    return app.inject({
+      method: 'GET',
+      url: '/api/browse',
+      query: folderPath === undefined ? {} : { path: folderPath },
+    });
+  }
+
+  it('lists only the sub-folders, sorted, without hidden ones', async () => {
+    mkdirSync(path.join(root, 'beta'));
+    mkdirSync(path.join(root, 'Alpha'));
+    mkdirSync(path.join(root, '.hidden'));
+    writeFileSync(path.join(root, 'model.stl'), 'a');
+
+    const response = await browse(root);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      path: root,
+      parent: path.dirname(root),
+      folders: ['Alpha', 'beta'],
+    });
+  });
+
+  it('starts in the home folder when no path is given', async () => {
+    const response = await browse();
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json<{ path: string }>().path).toBe(path.resolve(os.homedir()));
+  });
+
+  it('has no parent at the top of the file system', async () => {
+    const top = path.parse(root).root;
+
+    const response = await browse(top);
+
+    expect(response.json<{ parent: string | null }>().parent).toBeNull();
+  });
+
+  it('rejects paths that are not an existing absolute folder', async () => {
+    const file = path.join(root, 'a.stl');
+    writeFileSync(file, 'a');
+
+    expect((await browse('relative/folder')).statusCode).toBe(400);
+    expect((await browse(path.join(root, 'nope'))).statusCode).toBe(400);
+    expect((await browse(file)).statusCode).toBe(400);
   });
 });

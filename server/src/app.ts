@@ -1,22 +1,25 @@
 import { existsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {
   APP_NAME,
   DEFAULT_MODEL_EXTENSIONS,
   type AddFolderRequest,
+  type BrowseResponse,
   type FoldersResponse,
   type HealthResponse,
   type Model,
   type ModelStatus,
   type ModelsResponse,
+  type RemoveFolderResponse,
   type SamplesResponse,
   type ScanResponse,
 } from '@layerloft/shared';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db/database.js';
-import { addFolder, listFolders, listModels } from './library/repository.js';
+import { addFolder, listFolderSummaries, listModels, removeFolder } from './library/repository.js';
 import { listSamples } from './library/samples.js';
 import { scanLibrary } from './library/scanner.js';
 
@@ -59,7 +62,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   });
 
   app.get('/api/folders', async (): Promise<FoldersResponse> => {
-    return { folders: listFolders(db) };
+    return { folders: listFolderSummaries(db) };
   });
 
   app.post<{ Body: AddFolderRequest }>(
@@ -113,6 +116,66 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         }
         throw error;
       }
+    },
+  );
+
+  app.delete<{ Params: { id: number } }>(
+    '/api/folders/:id',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'integer', minimum: 1 } },
+        },
+      },
+    },
+    async (request, reply): Promise<RemoveFolderResponse | void> => {
+      const result = removeFolder(db, request.params.id, new Date());
+      if (result === null) {
+        return reply.code(404).send({ error: 'there is no watched folder with this id' });
+      }
+      return result;
+    },
+  );
+
+  // Lists the sub-folders of a folder on the server, so the UI can offer a
+  // folder picker. It only reads directory names, never files.
+  app.get<{ Querystring: { path?: string } }>(
+    '/api/browse',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { path: { type: 'string', minLength: 1 } },
+        },
+      },
+    },
+    async (request, reply): Promise<BrowseResponse | void> => {
+      const requested = request.query.path ?? os.homedir();
+      if (!path.isAbsolute(requested)) {
+        return reply.code(400).send({ error: 'path must be an absolute path' });
+      }
+      const folderPath = path.resolve(requested);
+
+      const stats = await stat(folderPath).catch(() => null);
+      if (stats === null || !stats.isDirectory()) {
+        return reply.code(400).send({ error: 'path is not a folder that the server can read' });
+      }
+
+      let entries;
+      try {
+        entries = await readdir(folderPath, { withFileTypes: true });
+      } catch {
+        return reply.code(400).send({ error: 'path is not a folder that the server can read' });
+      }
+      const folders = entries
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+        .map((entry) => entry.name)
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+      const parent = path.dirname(folderPath);
+      return { path: folderPath, parent: parent === folderPath ? null : parent, folders };
     },
   );
 

@@ -1,4 +1,5 @@
-import type { Folder, Model, ModelSource, ModelStatus } from '@layerloft/shared';
+import path from 'node:path';
+import type { Folder, FolderSummary, Model, ModelSource, ModelStatus } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 
 interface FolderRow {
@@ -52,6 +53,58 @@ function toModel(row: ModelRow): Model {
 export function listFolders(db: Db): Folder[] {
   const rows = db.prepare('SELECT * FROM folders ORDER BY path').all() as FolderRow[];
   return rows.map(toFolder);
+}
+
+/** True if a file at `filePath` is in the watched folder, going by where it is. */
+export function folderCovers(folder: Folder, filePath: string): boolean {
+  const relative = path.relative(folder.path, filePath);
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+    return false;
+  }
+  return folder.recursive || path.dirname(relative) === '.';
+}
+
+export function listFolderSummaries(db: Db): FolderSummary[] {
+  const folders = listFolders(db);
+  const models = listModels(db);
+  return folders.map((folder) => {
+    const inside = models.filter((model) => folderCovers(folder, model.path));
+    return {
+      ...folder,
+      modelCount: inside.length,
+      missingCount: inside.filter((model) => model.status === 'missing').length,
+    };
+  });
+}
+
+/**
+ * Removes a watched folder. Models that were found by scanning it and are not
+ * inside any other watched folder are marked missing. No model file is touched.
+ * Returns null if there is no such folder.
+ */
+export function removeFolder(db: Db, id: number, now: Date): { markedMissing: number } | null {
+  return db.transaction(() => {
+    const folders = listFolders(db);
+    const removed = folders.find((folder) => folder.id === id);
+    if (removed === undefined) {
+      return null;
+    }
+    db.prepare('DELETE FROM folders WHERE id = ?').run(id);
+    const remaining = folders.filter((folder) => folder.id !== id);
+
+    let markedMissing = 0;
+    for (const model of listModels(db, 'present')) {
+      if (
+        model.source === 'scan' &&
+        folderCovers(removed, model.path) &&
+        !remaining.some((folder) => folderCovers(folder, model.path))
+      ) {
+        markMissing(db, model.id, now);
+        markedMissing++;
+      }
+    }
+    return { markedMissing };
+  })();
 }
 
 export function addFolder(

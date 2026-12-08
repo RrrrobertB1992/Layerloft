@@ -6,6 +6,7 @@ import type { Folder, Model, ScanSummary } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 import {
   insertModel,
+  folderCovers,
   listFolders,
   listModels,
   markMissing,
@@ -158,7 +159,8 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
 
   // 1. Find the files that are in the watched folders right now.
   const found = new Map<string, FileInfo>();
-  for (const folder of listFolders(db)) {
+  const folders = listFolders(db);
+  for (const folder of folders) {
     await walkFolder(folder, found, summary.errors);
   }
 
@@ -171,8 +173,18 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
 
   for (const model of known) {
     let file = found.get(model.path);
+    if (
+      file === undefined &&
+      model.source === 'scan' &&
+      !folders.some((folder) => folderCovers(folder, model.path))
+    ) {
+      // It was found by scanning a folder that is no longer watched, so it is
+      // missing from the library even though the file is still on disk.
+      vanished.push(model);
+      continue;
+    }
     if (file === undefined) {
-      // Not in a watched folder (or its folder is gone). Ask the file system.
+      // Not found in a watched folder (or its folder is gone). Ask the file system.
       const result = await statFile(model.path);
       if (result.kind === 'gone') {
         vanished.push(model);
