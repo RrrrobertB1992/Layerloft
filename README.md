@@ -2,7 +2,7 @@
 
 A local-first library for organizing your 3D printer models.
 
-> Early development. The app does not manage models yet.
+> Early development. The server can scan folders and index models, but there is no UI for it yet.
 
 ## Goals
 
@@ -36,7 +36,34 @@ npm test
 npm run build
 ```
 
-The server listens on `127.0.0.1` only by default. Set `LAYERLOFT_HOST` and `LAYERLOFT_PORT` to change that.
+The server listens on `127.0.0.1` only by default. These environment variables change that:
+
+| Variable             | Default     | Meaning                                               |
+| -------------------- | ----------- | ----------------------------------------------------- |
+| `LAYERLOFT_HOST`     | `127.0.0.1` | Address to listen on                                  |
+| `LAYERLOFT_PORT`     | `3000`      | Port to listen on                                     |
+| `LAYERLOFT_DATA_DIR` | `./data`    | Where Layerloft keeps its own data (library database) |
+
+## How the library works
+
+Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
+
+- **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default). Symbolic links are skipped.
+- Each file is identified by a SHA-256 hash of its content. Files whose size and modification time did not change are not read again on later scans.
+- **Moved files** are recognized by their hash, so a model keeps its identity (and later its tags and notes) when you reorganize your folders.
+- **Missing files** are kept and marked `missing`, not deleted. If the same file shows up again, even at another path in a watched folder, the model is restored.
+
+## API (early, will change)
+
+| Endpoint                         | What it does                                                       |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `GET /api/health`                | Is the server running                                              |
+| `GET /api/folders`               | List the watched folders                                           |
+| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }` |
+| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed      |
+| `GET /api/models?status=missing` | List models, optionally only `present` or `missing` ones           |
+
+The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 
 ## Project layout
 

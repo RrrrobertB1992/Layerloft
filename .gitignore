@@ -7,3 +7,9 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Layerloft data (library database)
+data/
+*.db
+*.db-wal
+*.db-shm

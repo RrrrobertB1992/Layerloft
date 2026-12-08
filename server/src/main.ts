@@ -1,8 +1,25 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 import { buildServer } from './app.js';
 import { loadConfig } from './config.js';
+import { openDatabase } from './db/database.js';
 
 const config = loadConfig();
-const app = buildServer({ logger: true });
+
+mkdirSync(config.dataDir, { recursive: true });
+const db = openDatabase(path.join(config.dataDir, 'layerloft.db'));
+const app = buildServer({ db, logger: true });
+
+// Close the server (and with it the database) cleanly when asked to stop.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    app.log.info(`Received ${signal}, shutting down`);
+    app.close().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
+  });
+}
 
 try {
   await app.listen({ host: config.host, port: config.port });

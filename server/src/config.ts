@@ -1,6 +1,10 @@
+import path from 'node:path';
+
 export interface Config {
   host: string;
   port: number;
+  /** Folder where Layerloft keeps its own data (the library database). */
+  dataDir: string;
 }
 
 /**
@@ -18,5 +22,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid LAYERLOFT_PORT: "${rawPort}" (expected 1-65535)`);
   }
 
-  return { host, port };
+  const dataDir = path.resolve(env.LAYERLOFT_DATA_DIR ?? 'data');
+
+  return { host, port, dataDir };
 }
