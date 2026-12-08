@@ -6,11 +6,11 @@ All files in this folder were designed by the project owner, Rrrrobert, and are 
 [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 Every model added to this folder must use the same license and be the owner's own work.
 
-| File               | What it is                                                  |
-| ------------------ | ----------------------------------------------------------- |
-| `shark.3mf`        | Multi-color shark with its Bambu Studio project settings    |
-| `traffic-cone.stl` | Traffic cone, binary STL                                    |
-| `traffic-cone.obj` | The same traffic cone converted to OBJ, to test that format |
+They are all the same traffic cone, in different formats, so each format can be tested with the same model.
 
-`shark.3mf` was shrunk from 3.8 MB by rounding vertex coordinates to 0.001 mm (the largest change is
-0.0005 mm). The triangles and the painted colors are unchanged.
+| File                     | What it is                                                          |
+| ------------------------ | ------------------------------------------------------------------- |
+| `traffic-cone.stl`       | Binary STL                                                          |
+| `traffic-cone.obj`       | Converted from the STL, to test OBJ                                 |
+| `traffic-cone.3mf`       | 3MF                                                                 |
+| `traffic-cone-parts.zip` | The cone as three separate 3MF parts (base, cone, stripes) in a zip |
