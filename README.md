@@ -2,7 +2,15 @@
 
 A local-first library for organizing your 3D printer models.
 
-> Early development. The server can scan folders and index models, but there is no UI for it yet.
+> Early development. The UI can browse your library (cards or list, with Present and Missing tabs) and start a scan. Watched folders are not editable from the UI yet, so add them through the API:
+>
+> ```sh
+> curl -X POST http://127.0.0.1:3000/api/folders \
+>   -H 'Content-Type: application/json' \
+>   -d '{"path": "/absolute/path/to/your/models", "recursive": true}'
+> ```
+>
+> Then press **Scan now** in the UI.
 
 ## Goals
 

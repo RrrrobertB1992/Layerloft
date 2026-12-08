@@ -1,0 +1,61 @@
+import type { ScanSummary } from '@layerloft/shared';
+
+/** File size in bytes as a short label, for example "4.2 MB". */
+export function formatBytes(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : 1;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+/** The file type as shown on a card, for example "STL". */
+export function fileTypeLabel(name: string): string {
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) {
+    return 'FILE';
+  }
+  return name.slice(dot + 1).toUpperCase();
+}
+
+/** The folder a file is in. Understands both / and \ separators. */
+export function parentFolder(filePath: string): string {
+  const index = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  if (index < 0) {
+    return '';
+  }
+  // Keep the root of "/model.stl" as "/".
+  return index === 0 ? filePath.slice(0, 1) : filePath.slice(0, index);
+}
+
+/** Just the name of the folder a file is in, for example "Boats". */
+export function folderName(filePath: string): string {
+  const parent = parentFolder(filePath);
+  const index = Math.max(parent.lastIndexOf('/'), parent.lastIndexOf('\\'));
+  const name = parent.slice(index + 1);
+  return name === '' ? parent : name;
+}
+
+/** A date such as "Dec 5". */
+export function formatShortDate(iso: string, locale?: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+  if (timeZone !== undefined) {
+    options.timeZone = timeZone;
+  }
+  return new Date(iso).toLocaleDateString(locale, options);
+}
+
+/** A one-line description of what a scan changed, for example "2 added, 1 missing". */
+export function summarizeScan(summary: ScanSummary): string {
+  const parts: string[] = [];
+  if (summary.added > 0) parts.push(`${summary.added} added`);
+  if (summary.updated > 0) parts.push(`${summary.updated} updated`);
+  if (summary.moved > 0) parts.push(`${summary.moved} moved`);
+  if (summary.restored > 0) parts.push(`${summary.restored} restored`);
+  if (summary.markedMissing > 0) parts.push(`${summary.markedMissing} missing`);
+  return parts.length > 0 ? parts.join(', ') : 'No changes';
+}
