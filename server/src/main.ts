@@ -8,7 +8,12 @@ const config = loadConfig();
 
 mkdirSync(config.dataDir, { recursive: true });
 const db = openDatabase(path.join(config.dataDir, 'layerloft.db'));
-const app = buildServer({ db, logger: true });
+const app = buildServer({
+  db,
+  logger: true,
+  samplesDir: config.samplesDir,
+  webDir: config.webDir,
+});
 
 // Close the server (and with it the database) cleanly when asked to stop.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

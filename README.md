@@ -2,15 +2,27 @@
 
 A local-first library for organizing your 3D printer models.
 
-> Early development. The UI can browse your library (cards or list, with Present and Missing tabs) and start a scan. Watched folders are not editable from the UI yet, so add them through the API:
->
-> ```sh
-> curl -X POST http://127.0.0.1:3000/api/folders \
->   -H 'Content-Type: application/json' \
->   -d '{"path": "/absolute/path/to/your/models", "recursive": true}'
-> ```
->
-> Then press **Scan now** in the UI.
+> Early development. The UI can browse your library (cards or list, with Present and Missing tabs) and start a scan. Watched folders are not editable from the UI yet, so add them through the API (see below).
+
+## Run it
+
+Requires Node.js 22.12 or newer. One command builds and starts everything:
+
+```sh
+./start.sh        # or: npm ci && npm start
+```
+
+Then open http://127.0.0.1:3000. Press Ctrl+C to stop. The first run installs the dependencies, so it takes a little longer.
+
+Until you add a folder, the library shows a few sample models (see `samples/`) so there is something to look at. Once your own models are scanned, the samples hide. A **Show samples** switch brings them back.
+
+To add a folder of your own models, use the API, then press **Scan now** in the UI:
+
+```sh
+curl -X POST http://127.0.0.1:3000/api/folders \
+  -H 'Content-Type: application/json' \
+  -d '{"path": "/absolute/path/to/your/models", "recursive": true}'
+```
 
 ## Goals
 
@@ -21,7 +33,7 @@ A local-first library for organizing your 3D printer models.
 
 ## Development
 
-Requires Node.js 22.12 or newer.
+For working on the code, run the server and the UI separately so changes show up right away. Requires Node.js 22.12 or newer.
 
 ```sh
 npm ci
@@ -46,11 +58,13 @@ npm run build
 
 The server listens on `127.0.0.1` only by default. These environment variables change that:
 
-| Variable             | Default     | Meaning                                               |
-| -------------------- | ----------- | ----------------------------------------------------- |
-| `LAYERLOFT_HOST`     | `127.0.0.1` | Address to listen on                                  |
-| `LAYERLOFT_PORT`     | `3000`      | Port to listen on                                     |
-| `LAYERLOFT_DATA_DIR` | `./data`    | Where Layerloft keeps its own data (library database) |
+| Variable                | Default      | Meaning                                               |
+| ----------------------- | ------------ | ----------------------------------------------------- |
+| `LAYERLOFT_HOST`        | `127.0.0.1`  | Address to listen on                                  |
+| `LAYERLOFT_PORT`        | `3000`       | Port to listen on                                     |
+| `LAYERLOFT_DATA_DIR`    | `./data`     | Where Layerloft keeps its own data (library database) |
+| `LAYERLOFT_SAMPLES_DIR` | `./samples`  | Folder with the sample models                         |
+| `LAYERLOFT_WEB_DIR`     | `./web/dist` | Folder with the built web UI that the server serves   |
 
 ## How the library works
 
@@ -70,6 +84,7 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 | `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }` |
 | `POST /api/scan`                 | Scan the watched folders and return a summary of what changed      |
 | `GET /api/models?status=missing` | List models, optionally only `present` or `missing` ones           |
+| `GET /api/samples`               | List the sample models that ship with Layerloft                    |
 
 The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 

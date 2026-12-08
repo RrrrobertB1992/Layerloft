@@ -5,7 +5,14 @@ export interface Config {
   port: number;
   /** Folder where Layerloft keeps its own data (the library database). */
   dataDir: string;
+  /** Folder with the sample models that ship with Layerloft. */
+  samplesDir: string;
+  /** Folder with the built web UI. The UI is only served if it exists. */
+  webDir: string;
 }
+
+// This file lives in server/src (or server/dist), so the project root is two folders up.
+const projectRoot = path.resolve(import.meta.dirname, '..', '..');
 
 /**
  * Reads server settings from environment variables.
@@ -24,5 +31,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const dataDir = path.resolve(env.LAYERLOFT_DATA_DIR ?? 'data');
 
-  return { host, port, dataDir };
+  const samplesDir = path.resolve(env.LAYERLOFT_SAMPLES_DIR ?? path.join(projectRoot, 'samples'));
+  const webDir = path.resolve(env.LAYERLOFT_WEB_DIR ?? path.join(projectRoot, 'web', 'dist'));
+
+  return { host, port, dataDir, samplesDir, webDir };
 }

@@ -22,6 +22,8 @@ describe('loadConfig', () => {
       host: '127.0.0.1',
       port: 3000,
       dataDir: path.resolve('data'),
+      samplesDir: path.resolve(import.meta.dirname, '..', '..', 'samples'),
+      webDir: path.resolve(import.meta.dirname, '..', '..', 'web', 'dist'),
     });
   });
 
@@ -31,8 +33,16 @@ describe('loadConfig', () => {
         LAYERLOFT_HOST: '0.0.0.0',
         LAYERLOFT_PORT: '8080',
         LAYERLOFT_DATA_DIR: '/var/lib/layerloft',
+        LAYERLOFT_SAMPLES_DIR: '/opt/layerloft/samples',
+        LAYERLOFT_WEB_DIR: '/opt/layerloft/web',
       }),
-    ).toEqual({ host: '0.0.0.0', port: 8080, dataDir: '/var/lib/layerloft' });
+    ).toEqual({
+      host: '0.0.0.0',
+      port: 8080,
+      dataDir: '/var/lib/layerloft',
+      samplesDir: '/opt/layerloft/samples',
+      webDir: '/opt/layerloft/web',
+    });
   });
 
   it('rejects an invalid port', () => {
