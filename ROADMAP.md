@@ -68,7 +68,9 @@ The rest can be done in any order.
 - [x] Missing files are kept and marked, and restored if they come back
 - [x] Identical copies are tracked separately
 - [ ] Remember when the last scan ran, and show "Last scan 5 minutes ago" in the UI
-- [ ] Automatic rescans: on a schedule, or by watching the folders for changes
+- [~] Automatic rescans
+  - [~] Watch a folder for changes, with a per-folder Auto-scan switch on the Settings page (this PR, depends on #9). Network drives often send no change notices, so those need a manual scan.
+  - [ ] Rescan on a schedule, for folders that can't be watched (such as network drives)
 - [ ] Scan progress while a scan runs
 - [ ] Detect ZIP, 3MF and other containers during a scan (shared with area 3)
 
@@ -81,7 +83,8 @@ The rest can be done in any order.
   - [x] UI: Settings page, opened from the header, with the "Show samples" switch moved onto it
   - [x] UI: list, add (with a check that the folder exists), and remove folders
   - [x] UI: per-folder "include subfolders" choice when adding
-  - [ ] UI: change a folder's options after adding it, and choose file types
+  - [x] UI: per-folder Auto-scan switch (see area 4)
+  - [ ] UI: change a folder's other options after adding it, and choose file types
 - [ ] Manual add, by reference: add a single file without watching its folder. Needs the folder-browser endpoint.
 - [ ] Manual add, by copying: copy the file into a Layerloft-managed folder
   - [ ] Decision: where the managed folder lives and who may write to it. This is the one place Layerloft writes model files, so AGENTS.md needs a rule for it first.

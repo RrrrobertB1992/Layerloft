@@ -1,4 +1,4 @@
-import type { BrowseResponse } from '@layerloft/shared';
+import type { BrowseResponse, Folder } from '@layerloft/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { LibraryApi } from '../api';
 
@@ -18,7 +18,7 @@ export function FolderPicker({
   onCancel,
 }: {
   api: LibraryApi;
-  onAdded: () => void;
+  onAdded: (folder: Folder) => void;
   onCancel: () => void;
 }) {
   const [listing, setListing] = useState<BrowseResponse | null>(null);
@@ -71,8 +71,7 @@ export function FolderPicker({
     setAdding(true);
     setError(null);
     try {
-      await api.addFolder(path.trim(), recursive);
-      onAdded();
+      onAdded(await api.addFolder(path.trim(), recursive));
     } catch (problem) {
       setError(`Couldn’t add this folder. ${errorMessage(problem)}`);
     } finally {

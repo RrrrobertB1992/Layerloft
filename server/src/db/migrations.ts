@@ -33,4 +33,10 @@ export const migrations: readonly string[] = [
   CREATE INDEX models_hash ON models (hash);
   CREATE INDEX models_status ON models (status);
   `,
+
+  // 2: per-folder switch for automatic scanning. Folders that already exist
+  // stay off, so an update never starts watching anything on its own.
+  `
+  ALTER TABLE folders ADD COLUMN auto_scan INTEGER NOT NULL DEFAULT 0 CHECK (auto_scan IN (0, 1));
+  `,
 ];

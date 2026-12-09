@@ -67,6 +67,7 @@ export function App({ api }: { api: LibraryApi }) {
   const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [inSettings, setInSettings] = useState(readSettingsRoute);
+  const [changeCount, setChangeCount] = useState(0);
 
   useEffect(() => {
     const onHashChange = () => setInSettings(readSettingsRoute());
@@ -107,6 +108,15 @@ export function App({ api }: { api: LibraryApi }) {
       cancelled = true;
     };
   }, [api]);
+
+  // The server tells us when an automatic scan or a folder change updated the
+  // library, so the page stays current without a reload.
+  useEffect(() => {
+    return api.subscribe(() => {
+      setChangeCount((count) => count + 1);
+      void refresh();
+    });
+  }, [api, refresh]);
 
   function retry() {
     setLoadError(null);
@@ -227,6 +237,7 @@ export function App({ api }: { api: LibraryApi }) {
           showSamples={showSamples}
           onShowSamplesChange={chooseShowSamples}
           onLibraryChanged={() => void refresh()}
+          changeCount={changeCount}
         />
       )}
 

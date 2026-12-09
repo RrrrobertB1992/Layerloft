@@ -13,6 +13,8 @@ const app = buildServer({
   logger: true,
   samplesDir: config.samplesDir,
   webDir: config.webDir,
+  watch: true,
+  ignoreChangesIn: config.dataDir,
 });
 
 // Close the server (and with it the database) cleanly when asked to stop.

@@ -48,6 +48,7 @@ const plainFolder: Folder = {
   path: '/models/boats',
   recursive: true,
   extensions: ['.stl'],
+  autoScan: true,
   createdAt: '2026-12-01T10:00:00.000Z',
 };
 
@@ -58,7 +59,14 @@ const home: BrowseResponse = {
 };
 
 function folderSummary(overrides: Partial<FolderSummary> = {}): FolderSummary {
-  return { ...plainFolder, modelCount: 142, missingCount: 0, ...overrides };
+  return {
+    ...plainFolder,
+    modelCount: 142,
+    missingCount: 0,
+    watching: true,
+    watchError: null,
+    ...overrides,
+  };
 }
 
 function goTo(hash: string) {
@@ -77,6 +85,8 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     addFolder: vi.fn().mockResolvedValue(plainFolder),
     removeFolder: vi.fn().mockResolvedValue({ removedModels: 142 }),
     browse: vi.fn().mockResolvedValue(home),
+    setFolderAutoScan: vi.fn().mockResolvedValue(folderSummary()),
+    subscribe: vi.fn().mockReturnValue(() => undefined),
     ...overrides,
   };
 }
@@ -545,5 +555,115 @@ describe('adding a folder', () => {
 
     expect(screen.queryByRole('group', { name: 'Choose a folder' })).toBeNull();
     expect(api.addFolder).not.toHaveBeenCalled();
+  });
+});
+
+describe('auto-scan', () => {
+  it('shows whether each folder is being watched', async () => {
+    const api = fakeApi({
+      listFolders: vi.fn().mockResolvedValue([
+        folderSummary(),
+        folderSummary({ id: 2, path: '/mnt/nas/stl', autoScan: false, watching: false }),
+        folderSummary({
+          id: 3,
+          path: '/mnt/gone',
+          watching: false,
+          watchError: 'The folder could not be found.',
+        }),
+      ]),
+    });
+    render(<App api={api} />);
+    goTo('#/settings');
+
+    expect(await screen.findByText('Watching for changes')).toBeTruthy();
+    expect(screen.getByText('Updates when you select Scan now')).toBeTruthy();
+    expect(
+      screen.getByText('Can’t watch this folder. The folder could not be found.'),
+    ).toBeTruthy();
+    const on = screen.getByRole('checkbox', { name: 'Auto-scan /models/boats' });
+    const off = screen.getByRole('checkbox', { name: 'Auto-scan /mnt/nas/stl' });
+    expect((on as HTMLInputElement).checked).toBe(true);
+    expect((off as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('turns auto-scan off and on for a folder, then reloads the list', async () => {
+    const listFolders = vi
+      .fn()
+      .mockResolvedValueOnce([folderSummary()])
+      .mockResolvedValue([folderSummary({ autoScan: false, watching: false })]);
+    const api = fakeApi({ listFolders });
+    render(<App api={api} />);
+    goTo('#/settings');
+    await screen.findByText('Watching for changes');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-scan /models/boats' }));
+
+    expect(await screen.findByText('Updates when you select Scan now')).toBeTruthy();
+    expect(api.setFolderAutoScan).toHaveBeenCalledWith(1, false);
+  });
+
+  it('shows why auto-scan could not be changed', async () => {
+    const api = fakeApi({
+      listFolders: vi.fn().mockResolvedValue([folderSummary()]),
+      setFolderAutoScan: vi.fn().mockRejectedValue(new Error('there is no watched folder')),
+    });
+    render(<App api={api} />);
+    goTo('#/settings');
+    await screen.findByText('Watching for changes');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-scan /models/boats' }));
+
+    expect(await screen.findByText(/Couldn’t change auto-scan for this folder/)).toBeTruthy();
+  });
+
+  it('says to select Scan now after adding a folder with auto-scan off', async () => {
+    const api = fakeApi({
+      addFolder: vi.fn().mockResolvedValue({ ...plainFolder, autoScan: false }),
+    });
+    render(<App api={api} />);
+    goTo('#/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add folder' }));
+    await screen.findByRole('button', { name: 'models' });
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Choose a folder' })).getByRole('button', {
+        name: 'Add folder',
+      }),
+    );
+
+    expect(await screen.findByText(/Select Scan now to find its models/)).toBeTruthy();
+  });
+
+  it('reloads the library and the folder list when the server reports a change', async () => {
+    let notify: () => void = () => undefined;
+    const subscribe = vi.fn().mockImplementation((onChange: () => void) => {
+      notify = onChange;
+      return () => undefined;
+    });
+    const api = fakeApi({ subscribe });
+    render(<App api={api} />);
+    await screen.findByText('benchy.stl');
+    goTo('#/settings');
+    await screen.findByText(/No watched folders yet/);
+    const modelCalls = vi.mocked(api.listModels).mock.calls.length;
+    const folderCalls = vi.mocked(api.listFolders).mock.calls.length;
+
+    act(() => notify());
+
+    await vi.waitFor(() => {
+      expect(vi.mocked(api.listModels).mock.calls.length).toBeGreaterThan(modelCalls);
+      expect(vi.mocked(api.listFolders).mock.calls.length).toBeGreaterThan(folderCalls);
+    });
+  });
+
+  it('stops listening when the page closes', async () => {
+    const unsubscribe = vi.fn();
+    const api = fakeApi({ subscribe: vi.fn().mockReturnValue(unsubscribe) });
+    const view = render(<App api={api} />);
+    await screen.findByText('benchy.stl');
+
+    view.unmount();
+
+    expect(unsubscribe).toHaveBeenCalled();
   });
 });
