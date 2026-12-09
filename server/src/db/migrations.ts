@@ -39,4 +39,46 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE folders ADD COLUMN auto_scan INTEGER NOT NULL DEFAULT 0 CHECK (auto_scan IN (0, 1));
   `,
+
+  // 3: a model can have several files (for example the pieces of a puzzle).
+  // The per-file columns move from `models` to the new `model_files` table.
+  // Every existing model becomes one model with one file and keeps its id.
+  // `models` is rebuilt because SQLite cannot drop its unique `path` column.
+  // Only Layerloft's own index changes. No model file is touched.
+  `
+  CREATE TABLE models_new (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('present', 'missing')),
+    source TEXT NOT NULL CHECK (source IN ('scan', 'manual')),
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    missing_since TEXT
+  ) STRICT;
+
+  INSERT INTO models_new (id, name, status, source, first_seen_at, last_seen_at, missing_since)
+    SELECT id, name, status, source, first_seen_at, last_seen_at, missing_since FROM models;
+
+  CREATE TABLE model_files (
+    id INTEGER PRIMARY KEY,
+    model_id INTEGER NOT NULL REFERENCES models_new (id) ON DELETE CASCADE,
+    path TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mtime_ms INTEGER NOT NULL,
+    hash TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('present', 'missing')),
+    missing_since TEXT
+  ) STRICT;
+
+  INSERT INTO model_files (id, model_id, path, name, size, mtime_ms, hash, status, missing_since)
+    SELECT id, id, path, name, size, mtime_ms, hash, status, missing_since FROM models;
+
+  DROP TABLE models;
+  ALTER TABLE models_new RENAME TO models;
+
+  CREATE INDEX models_status ON models (status);
+  CREATE INDEX model_files_model ON model_files (model_id);
+  CREATE INDEX model_files_hash ON model_files (hash);
+  `,
 ];

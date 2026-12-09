@@ -40,6 +40,18 @@ describe('listSamples', () => {
       path: path.join(root, 'b.stl'),
     });
     expect(samples[1]?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(samples[1]?.files).toEqual([
+      {
+        id: -2,
+        path: path.join(root, 'b.stl'),
+        name: 'b.stl',
+        size: 7,
+        mtimeMs: samples[1]?.mtimeMs,
+        hash: samples[1]?.hash,
+        status: 'present',
+        missingSince: null,
+      },
+    ]);
   });
 
   it('has no samples when the folder does not exist', async () => {

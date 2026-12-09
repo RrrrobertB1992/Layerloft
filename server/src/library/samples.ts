@@ -33,6 +33,7 @@ export async function listSamples(dir: string): Promise<Model[]> {
     names.map(async (name, index): Promise<Model> => {
       const filePath = path.join(dir, name);
       const [info, content] = await Promise.all([stat(filePath), readFile(filePath)]);
+      const hash = createHash('sha256').update(content).digest('hex');
       const modified = info.mtime.toISOString();
       return {
         id: -(index + 1),
@@ -40,12 +41,24 @@ export async function listSamples(dir: string): Promise<Model[]> {
         name,
         size: info.size,
         mtimeMs: info.mtimeMs,
-        hash: createHash('sha256').update(content).digest('hex'),
+        hash,
         status: 'present',
         source: 'sample',
         firstSeenAt: modified,
         lastSeenAt: modified,
         missingSince: null,
+        files: [
+          {
+            id: -(index + 1),
+            path: filePath,
+            name,
+            size: info.size,
+            mtimeMs: info.mtimeMs,
+            hash,
+            status: 'present',
+            missingSince: null,
+          },
+        ],
       };
     }),
   );

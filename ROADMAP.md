@@ -48,7 +48,7 @@ The rest can be done in any order.
 ## 3. Models and files
 
 - [ ] **Multi-part models (owner).** One model entry can have several files, for example a puzzle that comes as one zip with six pieces.
-  - [ ] Database layout: a model has one or more files. Do this before tags exist, because tags attach to models.
+  - [~] Database layout: a model has one or more files. Do this before tags exist, because tags attach to models. Every model still has exactly one file, and the API now lists them in `files`.
   - [ ] Scanner: a zip in a watched folder becomes one model. The zip is read in place, never extracted.
   - [ ] Detail page lists every piece, with its own size and type.
   - [ ] Viewer shows the pieces, one at a time or together (see area 8).

@@ -5,16 +5,32 @@ import { App } from './App';
 import type { LibraryApi } from './api';
 
 function model(overrides: Partial<Model> & Pick<Model, 'id' | 'name'>): Model {
-  return {
+  const base = {
     path: `/models/boats/${overrides.name}`,
     size: 4_200_000,
     mtimeMs: 1_700_000_000_000,
     hash: `hash-${overrides.id}`,
-    status: 'present',
-    source: 'scan',
+    status: 'present' as const,
+    source: 'scan' as const,
     firstSeenAt: '2026-12-01T10:00:00.000Z',
     lastSeenAt: '2026-12-08T10:00:00.000Z',
     missingSince: null,
+    ...overrides,
+  };
+  return {
+    ...base,
+    files: [
+      {
+        id: base.id,
+        path: base.path,
+        name: base.name,
+        size: base.size,
+        mtimeMs: base.mtimeMs,
+        hash: base.hash,
+        status: base.status,
+        missingSince: base.missingSince,
+      },
+    ],
     ...overrides,
   };
 }

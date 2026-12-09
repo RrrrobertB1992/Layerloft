@@ -95,9 +95,10 @@ export type ModelStatus = 'present' | 'missing';
  */
 export type ModelSource = 'scan' | 'manual' | 'sample';
 
-export interface Model {
+/** One file of a model. */
+export interface ModelFile {
   id: number;
-  /** Absolute path of the model file. Layerloft never modifies this file. */
+  /** Absolute path of the file. Layerloft never modifies this file. */
   path: string;
   name: string;
   /** Size in bytes. */
@@ -107,11 +108,33 @@ export interface Model {
   /** SHA-256 of the file content, as hex. */
   hash: string;
   status: ModelStatus;
+  /** When the file was first noticed missing, or null if it is present. */
+  missingSince: string | null;
+}
+
+export interface Model {
+  id: number;
+  /** Path of the model's first file. Same as `files[0].path`. */
+  path: string;
+  name: string;
+  /** Size in bytes of the first file. */
+  size: number;
+  /** Modification time of the first file, in milliseconds since the epoch. */
+  mtimeMs: number;
+  /** SHA-256 of the first file's content, as hex. */
+  hash: string;
+  /** `missing` if any of the model's files is missing. */
+  status: ModelStatus;
   source: ModelSource;
   firstSeenAt: string;
   lastSeenAt: string;
-  /** When the file was first noticed missing, or null if it is present. */
+  /** When a file was first noticed missing, or null if every file is present. */
   missingSince: string | null;
+  /**
+   * The files of this model. Every model has at least one. For now every
+   * model has exactly one file.
+   */
+  files: ModelFile[];
 }
 
 export interface ModelsResponse {

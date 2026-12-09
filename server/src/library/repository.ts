@@ -1,5 +1,12 @@
 import path from 'node:path';
-import type { Folder, FolderSummary, Model, ModelSource, ModelStatus } from '@layerloft/shared';
+import type {
+  Folder,
+  FolderSummary,
+  Model,
+  ModelFile,
+  ModelSource,
+  ModelStatus,
+} from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 
 interface FolderRow {
@@ -13,16 +20,38 @@ interface FolderRow {
 
 interface ModelRow {
   id: number;
+  name: string;
+  status: ModelStatus;
+  source: ModelSource;
+  first_seen_at: string;
+  last_seen_at: string;
+  missing_since: string | null;
+}
+
+interface FileRow {
+  id: number;
+  model_id: number;
   path: string;
   name: string;
   size: number;
   mtime_ms: number;
   hash: string;
   status: ModelStatus;
-  source: ModelSource;
-  first_seen_at: string;
-  last_seen_at: string;
   missing_since: string | null;
+}
+
+/** A file of a model, with the id of the model it belongs to. */
+export interface FileRecord extends ModelFile {
+  modelId: number;
+}
+
+/** What the scanner knows about a file on disk. */
+export interface FileDetails {
+  path: string;
+  name: string;
+  size: number;
+  mtimeMs: number;
+  hash: string;
 }
 
 function toFolder(row: FolderRow): Folder {
@@ -36,19 +65,51 @@ function toFolder(row: FolderRow): Folder {
   };
 }
 
-function toModel(row: ModelRow): Model {
+function toFile(row: FileRow): FileRecord {
   return {
     id: row.id,
+    modelId: row.model_id,
     path: row.path,
     name: row.name,
     size: row.size,
     mtimeMs: row.mtime_ms,
     hash: row.hash,
     status: row.status,
+    missingSince: row.missing_since,
+  };
+}
+
+function toModelFile(file: FileRecord): ModelFile {
+  return {
+    id: file.id,
+    path: file.path,
+    name: file.name,
+    size: file.size,
+    mtimeMs: file.mtimeMs,
+    hash: file.hash,
+    status: file.status,
+    missingSince: file.missingSince,
+  };
+}
+
+function toModel(row: ModelRow, files: ModelFile[]): Model | null {
+  const first = files[0];
+  if (first === undefined) {
+    return null;
+  }
+  return {
+    id: row.id,
+    path: first.path,
+    name: row.name,
+    size: first.size,
+    mtimeMs: first.mtimeMs,
+    hash: first.hash,
+    status: row.status,
     source: row.source,
     firstSeenAt: row.first_seen_at,
     lastSeenAt: row.last_seen_at,
     missingSince: row.missing_since,
+    files,
   };
 }
 
@@ -70,7 +131,9 @@ export function listFolderSummaries(db: Db): Omit<FolderSummary, 'watching' | 'w
   const folders = listFolders(db);
   const models = listModels(db);
   return folders.map((folder) => {
-    const inside = models.filter((model) => folderCovers(folder, model.path));
+    const inside = models.filter((model) =>
+      model.files.some((file) => folderCovers(folder, file.path)),
+    );
     return {
       ...folder,
       modelCount: inside.length,
@@ -80,9 +143,10 @@ export function listFolderSummaries(db: Db): Omit<FolderSummary, 'watching' | 'w
 }
 
 /**
- * Removes a watched folder, and removes from the library the models that were
- * found by scanning it, unless another watched folder also covers them. This
- * only changes Layerloft's own database. No model file is touched.
+ * Removes a watched folder, and removes from the library the files that were
+ * found by scanning it, unless another watched folder also covers them. A model
+ * with no files left is removed too. This only changes Layerloft's own
+ * database. No model file is touched.
  * Returns null if there is no such folder.
  */
 export function removeFolder(db: Db, id: number): { removedModels: number } | null {
@@ -95,15 +159,33 @@ export function removeFolder(db: Db, id: number): { removedModels: number } | nu
     db.prepare('DELETE FROM folders WHERE id = ?').run(id);
     const remaining = folders.filter((folder) => folder.id !== id);
 
-    let removedModels = 0;
-    for (const model of listModels(db)) {
+    const sources = new Map(
+      (
+        db.prepare('SELECT id, source FROM models').all() as { id: number; source: ModelSource }[]
+      ).map((row) => [row.id, row.source]),
+    );
+    const touched = new Set<number>();
+    for (const file of listFileRecords(db)) {
       if (
-        model.source === 'scan' &&
-        folderCovers(removed, model.path) &&
-        !remaining.some((folder) => folderCovers(folder, model.path))
+        sources.get(file.modelId) === 'scan' &&
+        folderCovers(removed, file.path) &&
+        !remaining.some((folder) => folderCovers(folder, file.path))
       ) {
-        db.prepare('DELETE FROM models WHERE id = ?').run(model.id);
+        db.prepare('DELETE FROM model_files WHERE id = ?').run(file.id);
+        touched.add(file.modelId);
+      }
+    }
+
+    let removedModels = 0;
+    for (const modelId of touched) {
+      const left = db
+        .prepare('SELECT COUNT(*) AS n FROM model_files WHERE model_id = ?')
+        .get(modelId) as { n: number };
+      if (left.n === 0) {
+        db.prepare('DELETE FROM models WHERE id = ?').run(modelId);
         removedModels++;
+      } else {
+        refreshModel(db, modelId);
       }
     }
     return { removedModels };
@@ -139,67 +221,124 @@ export function setFolderAutoScan(db: Db, id: number, autoScan: boolean): Folder
   return row === undefined ? null : toFolder(row);
 }
 
+/** Every file of every model, in the order they were added. */
+export function listFileRecords(db: Db): FileRecord[] {
+  const rows = db.prepare('SELECT * FROM model_files ORDER BY id').all() as FileRow[];
+  return rows.map(toFile);
+}
+
 export function listModels(db: Db, status?: ModelStatus): Model[] {
   const rows = (
     status === undefined
-      ? db.prepare('SELECT * FROM models ORDER BY name COLLATE NOCASE, path').all()
+      ? db.prepare('SELECT * FROM models ORDER BY name COLLATE NOCASE, id').all()
       : db
-          .prepare('SELECT * FROM models WHERE status = ? ORDER BY name COLLATE NOCASE, path')
+          .prepare('SELECT * FROM models WHERE status = ? ORDER BY name COLLATE NOCASE, id')
           .all(status)
   ) as ModelRow[];
-  return rows.map(toModel);
+
+  const filesByModel = new Map<number, ModelFile[]>();
+  for (const file of listFileRecords(db)) {
+    const files = filesByModel.get(file.modelId) ?? [];
+    files.push(toModelFile(file));
+    filesByModel.set(file.modelId, files);
+  }
+
+  const models: Model[] = [];
+  for (const row of rows) {
+    const model = toModel(row, filesByModel.get(row.id) ?? []);
+    if (model !== null) {
+      models.push(model);
+    }
+  }
+  return models;
 }
 
-export function insertModel(
-  db: Db,
-  model: { path: string; name: string; size: number; mtimeMs: number; hash: string },
-  source: ModelSource,
-  now: Date,
-): void {
+/** Adds a new model that has one file. */
+export function insertModel(db: Db, file: FileDetails, source: ModelSource, now: Date): void {
   const timestamp = now.toISOString();
-  db.prepare(
-    `INSERT INTO models
-       (path, name, size, mtime_ms, hash, status, source, first_seen_at, last_seen_at, missing_since)
-     VALUES (?, ?, ?, ?, ?, 'present', ?, ?, ?, NULL)`,
-  ).run(
-    model.path,
-    model.name,
-    model.size,
-    model.mtimeMs,
-    model.hash,
-    source,
-    timestamp,
-    timestamp,
+  db.transaction(() => {
+    const result = db
+      .prepare(
+        `INSERT INTO models (name, status, source, first_seen_at, last_seen_at, missing_since)
+         VALUES (?, 'present', ?, ?, ?, NULL)`,
+      )
+      .run(file.name, source, timestamp, timestamp);
+    db.prepare(
+      `INSERT INTO model_files (model_id, path, name, size, mtime_ms, hash, status, missing_since)
+       VALUES (?, ?, ?, ?, ?, ?, 'present', NULL)`,
+    ).run(result.lastInsertRowid, file.path, file.name, file.size, file.mtimeMs, file.hash);
+  })();
+}
+
+/**
+ * Brings a model's own status up to date from its files. A model is missing
+ * if any of its files is missing, since the earliest `missing_since` of those.
+ */
+function refreshModel(db: Db, modelId: number): void {
+  const missing = db
+    .prepare(
+      `SELECT MIN(missing_since) AS since, COUNT(*) AS n
+         FROM model_files WHERE model_id = ? AND status = 'missing'`,
+    )
+    .get(modelId) as { since: string | null; n: number };
+  db.prepare('UPDATE models SET status = ?, missing_since = ? WHERE id = ?').run(
+    missing.n > 0 ? 'missing' : 'present',
+    missing.n > 0 ? missing.since : null,
+    modelId,
   );
 }
 
-/** Records that a known model is present, with its current file details. */
-export function markPresent(
-  db: Db,
-  id: number,
-  file: { path: string; name: string; size: number; mtimeMs: number; hash: string },
-  now: Date,
-): void {
-  db.prepare(
-    `UPDATE models
-        SET path = ?, name = ?, size = ?, mtime_ms = ?, hash = ?,
-            status = 'present', last_seen_at = ?, missing_since = NULL
-      WHERE id = ?`,
-  ).run(file.path, file.name, file.size, file.mtimeMs, file.hash, now.toISOString(), id);
+function modelIdOf(db: Db, fileId: number): number {
+  const row = db.prepare('SELECT model_id FROM model_files WHERE id = ?').get(fileId) as
+    { model_id: number } | undefined;
+  if (row === undefined) {
+    throw new Error(`No model file with id ${fileId}`);
+  }
+  return row.model_id;
 }
 
-/** Records that a known model is still present and its file has not changed. */
-export function touchModel(db: Db, id: number, now: Date): void {
-  db.prepare(
-    `UPDATE models
-        SET status = 'present', last_seen_at = ?, missing_since = NULL
-      WHERE id = ?`,
-  ).run(now.toISOString(), id);
+/** Records that a known file is present, with its current details. */
+export function markPresent(db: Db, fileId: number, file: FileDetails, now: Date): void {
+  const timestamp = now.toISOString();
+  db.transaction(() => {
+    const modelId = modelIdOf(db, fileId);
+    db.prepare(
+      `UPDATE model_files
+          SET path = ?, name = ?, size = ?, mtime_ms = ?, hash = ?,
+              status = 'present', missing_since = NULL
+        WHERE id = ?`,
+    ).run(file.path, file.name, file.size, file.mtimeMs, file.hash, fileId);
+    // A model with one file is named after that file, so a rename follows.
+    const count = db
+      .prepare('SELECT COUNT(*) AS n FROM model_files WHERE model_id = ?')
+      .get(modelId) as { n: number };
+    if (count.n === 1) {
+      db.prepare('UPDATE models SET name = ? WHERE id = ?').run(file.name, modelId);
+    }
+    db.prepare('UPDATE models SET last_seen_at = ? WHERE id = ?').run(timestamp, modelId);
+    refreshModel(db, modelId);
+  })();
 }
 
-export function markMissing(db: Db, id: number, now: Date): void {
-  db.prepare(`UPDATE models SET status = 'missing', missing_since = ? WHERE id = ?`).run(
-    now.toISOString(),
-    id,
-  );
+/** Records that a known file is still present and has not changed. */
+export function touchFile(db: Db, fileId: number, now: Date): void {
+  db.transaction(() => {
+    const modelId = modelIdOf(db, fileId);
+    db.prepare(`UPDATE model_files SET status = 'present', missing_since = NULL WHERE id = ?`).run(
+      fileId,
+    );
+    db.prepare('UPDATE models SET last_seen_at = ? WHERE id = ?').run(now.toISOString(), modelId);
+    refreshModel(db, modelId);
+  })();
+}
+
+export function markFileMissing(db: Db, fileId: number, now: Date): void {
+  db.transaction(() => {
+    const modelId = modelIdOf(db, fileId);
+    db.prepare(`UPDATE model_files SET status = 'missing', missing_since = ? WHERE id = ?`).run(
+      now.toISOString(),
+      fileId,
+    );
+    refreshModel(db, modelId);
+  })();
 }

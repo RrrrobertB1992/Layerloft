@@ -111,7 +111,12 @@ describe('POST /api/scan and GET /api/models', () => {
     expect(scan.statusCode).toBe(200);
     expect(scan.json<ScanResponse>().summary).toMatchObject({ added: 1, errors: [] });
     expect(models.json<ModelsResponse>().models).toMatchObject([
-      { name: 'benchy.stl', status: 'present', source: 'scan' },
+      {
+        name: 'benchy.stl',
+        status: 'present',
+        source: 'scan',
+        files: [{ name: 'benchy.stl', status: 'present' }],
+      },
     ]);
   });
 
