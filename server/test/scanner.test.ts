@@ -460,10 +460,11 @@ describe('zip models', () => {
   it('does not read an unchanged zip again', async () => {
     makeZipFile('puzzle.zip', { 'one.stl': 'one' });
     watch();
-    await scanLibrary(db);
+    const now = () => new Date('2026-12-09T12:00:00Z');
+    await scanLibrary(db, { now });
     const before = listModels(db)[0];
 
-    const summary = await scanLibrary(db);
+    const summary = await scanLibrary(db, { now });
 
     expect(summary).toMatchObject({ added: 0, updated: 0, unchanged: 1 });
     expect(listModels(db)[0]).toEqual(before);
