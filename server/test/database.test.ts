@@ -23,7 +23,7 @@ describe('openDatabase', () => {
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as { name: string }[];
-    expect(tables.map((table) => table.name)).toEqual(['folders', 'models']);
+    expect(tables.map((table) => table.name)).toEqual(['folders', 'model_files', 'models']);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
 
     db.close();
@@ -79,5 +79,78 @@ describe('migration 2 (auto-scan)', () => {
     expect(db.prepare('SELECT auto_scan FROM folders').get()).toEqual({ auto_scan: 0 });
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
     db.close();
+  });
+});
+
+describe('migration 3 (model files)', () => {
+  it('turns every existing model into a model with one file and keeps its id', () => {
+    const raw = new Database(':memory:');
+    raw.pragma('foreign_keys = ON');
+    for (const [index, sql] of migrations.slice(0, 2).entries()) {
+      raw.exec(sql);
+      raw.pragma(`user_version = ${index + 1}`);
+    }
+    const insert = raw.prepare(
+      `INSERT INTO models
+         (id, path, name, size, mtime_ms, hash, status, source, first_seen_at, last_seen_at, missing_since)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'scan', 'first', 'last', ?)`,
+    );
+    insert.run(4, '/models/a.stl', 'a.stl', 10, 1000, 'hash-a', 'present', null);
+    insert.run(9, '/models/b.stl', 'b.stl', 20, 2000, 'hash-b', 'missing', 'gone-at');
+
+    migrate(raw);
+
+    expect(raw.pragma('user_version', { simple: true })).toBe(migrations.length);
+    expect(raw.prepare('SELECT * FROM models ORDER BY id').all()).toEqual([
+      {
+        id: 4,
+        name: 'a.stl',
+        status: 'present',
+        source: 'scan',
+        first_seen_at: 'first',
+        last_seen_at: 'last',
+        missing_since: null,
+      },
+      {
+        id: 9,
+        name: 'b.stl',
+        status: 'missing',
+        source: 'scan',
+        first_seen_at: 'first',
+        last_seen_at: 'last',
+        missing_since: 'gone-at',
+      },
+    ]);
+    expect(raw.prepare('SELECT * FROM model_files ORDER BY id').all()).toEqual([
+      {
+        id: 4,
+        model_id: 4,
+        path: '/models/a.stl',
+        name: 'a.stl',
+        size: 10,
+        mtime_ms: 1000,
+        hash: 'hash-a',
+        status: 'present',
+        missing_since: null,
+      },
+      {
+        id: 9,
+        model_id: 9,
+        path: '/models/b.stl',
+        name: 'b.stl',
+        size: 20,
+        mtime_ms: 2000,
+        hash: 'hash-b',
+        status: 'missing',
+        missing_since: 'gone-at',
+      },
+    ]);
+    expect(raw.pragma('foreign_key_check')).toEqual([]);
+
+    // The file rows still point at the rebuilt models table.
+    raw.prepare('DELETE FROM models WHERE id = 4').run();
+    expect(raw.prepare('SELECT id FROM model_files').all()).toEqual([{ id: 9 }]);
+
+    raw.close();
   });
 });

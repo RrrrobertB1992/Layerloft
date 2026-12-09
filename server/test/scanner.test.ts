@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Db } from '../src/db/database.js';
-import { addFolder, listModels } from '../src/library/repository.js';
+import { addFolder, listModels, markFileMissing } from '../src/library/repository.js';
 import { scanLibrary } from '../src/library/scanner.js';
 
 let db: Db;
@@ -306,5 +306,55 @@ describe('scanLibrary: never changes your files', () => {
     await scanLibrary(db);
 
     expect(snapshot()).toEqual(before);
+  });
+});
+
+describe('models with several files', () => {
+  it('lists the file of a scanned model, matching the model fields', async () => {
+    makeFile('benchy.stl', 'benchy');
+    watch();
+
+    await scanLibrary(db);
+
+    const [model] = listModels(db);
+    expect(model?.files).toHaveLength(1);
+    expect(model?.files[0]).toMatchObject({
+      path: model?.path,
+      name: 'benchy.stl',
+      size: model?.size,
+      mtimeMs: model?.mtimeMs,
+      hash: model?.hash,
+      status: 'present',
+      missingSince: null,
+    });
+  });
+
+  it('is missing when any file is missing, and present again when all are back', () => {
+    const now = new Date('2026-12-09T12:00:00Z');
+    db.prepare(
+      `INSERT INTO models (id, name, status, source, first_seen_at, last_seen_at)
+       VALUES (1, 'puzzle', 'present', 'scan', 'x', 'x')`,
+    ).run();
+    const insertFile = db.prepare(
+      `INSERT INTO model_files (id, model_id, path, name, size, mtime_ms, hash, status)
+       VALUES (?, 1, ?, ?, 1, 1, ?, 'present')`,
+    );
+    insertFile.run(1, '/p/one.stl', 'one.stl', 'h1');
+    insertFile.run(2, '/p/two.stl', 'two.stl', 'h2');
+
+    markFileMissing(db, 2, now);
+
+    expect(listModels(db)[0]).toMatchObject({
+      status: 'missing',
+      missingSince: now.toISOString(),
+      path: '/p/one.stl',
+    });
+    expect(listModels(db)[0]?.files.map((file) => file.status)).toEqual(['present', 'missing']);
+
+    db.prepare(
+      `UPDATE model_files SET status = 'present', missing_since = NULL WHERE id = 2`,
+    ).run();
+    markFileMissing(db, 1, now);
+    expect(listModels(db)[0]?.status).toBe('missing');
   });
 });

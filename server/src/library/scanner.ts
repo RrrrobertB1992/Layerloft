@@ -2,15 +2,16 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Folder, Model, ScanSummary } from '@layerloft/shared';
+import type { Folder, ScanSummary } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 import {
   insertModel,
+  listFileRecords,
   listFolders,
-  listModels,
-  markMissing,
+  markFileMissing,
   markPresent,
-  touchModel,
+  touchFile,
+  type FileRecord,
 } from './repository.js';
 
 export interface ScanOptions {
@@ -163,11 +164,11 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
   }
 
   // 2. Compare them with what the library already knows.
-  const known = listModels(db);
-  const knownPaths = new Set(known.map((model) => model.path));
-  const unchanged: Model[] = [];
-  const changed: { model: Model; file: FileInfo }[] = [];
-  const vanished: Model[] = [];
+  const known = listFileRecords(db);
+  const knownPaths = new Set(known.map((file) => file.path));
+  const unchanged: FileRecord[] = [];
+  const changed: { model: FileRecord; file: FileInfo }[] = [];
+  const vanished: FileRecord[] = [];
 
   for (const model of known) {
     let file = found.get(model.path);
@@ -223,7 +224,7 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
       } else {
         summary.unchanged++;
       }
-      touchModel(db, model.id, timestamp);
+      touchFile(db, model.id, timestamp);
     }
 
     for (const { model, file } of changed) {
@@ -239,7 +240,7 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
       }
     }
 
-    const vanishedByHash = new Map<string, Model[]>();
+    const vanishedByHash = new Map<string, FileRecord[]>();
     for (const model of vanished) {
       const sameHash = vanishedByHash.get(model.hash) ?? [];
       sameHash.push(model);
@@ -269,7 +270,7 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
 
     for (const model of vanished) {
       if (!matched.has(model.id) && model.status === 'present') {
-        markMissing(db, model.id, timestamp);
+        markFileMissing(db, model.id, timestamp);
         summary.markedMissing++;
       }
     }
