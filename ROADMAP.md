@@ -11,7 +11,7 @@ Everything planned for Layerloft, grouped by area. Each feature is broken into p
 
 ## Suggested build order
 
-1. Watched-folder settings (area 5), so folders no longer need the API. In progress.
+1. Watched-folder settings (area 5), so folders no longer need the API. Done, apart from changing a folder's other options and choosing file types.
 2. Multi-part model layout (area 3), before tags and the viewer depend on the old one.
 3. 3D viewer and thumbnails (area 8).
 4. Tags, notes, and search (area 9).
@@ -68,8 +68,8 @@ The rest can be done in any order.
 - [x] Missing files are kept and marked, and restored if they come back
 - [x] Identical copies are tracked separately
 - [ ] Remember when the last scan ran, and show "Last scan 5 minutes ago" in the UI
-- [~] Automatic rescans
-  - [~] Watch a folder for changes, with a per-folder Auto-scan switch on the Settings page (this PR, depends on #9). Network drives often send no change notices, so those need a manual scan.
+- [ ] Automatic rescans
+  - [x] Watch a folder for changes, with a per-folder Auto-scan switch on the Settings page. Network drives often send no change notices, so those need a manual scan.
   - [ ] Rescan on a schedule, for folders that can't be watched (such as network drives)
 - [ ] Scan progress while a scan runs
 - [ ] Detect ZIP, 3MF and other containers during a scan (shared with area 3)
@@ -77,14 +77,14 @@ The rest can be done in any order.
 ## 5. Watched folders and adding models
 
 - [x] Add a watched folder through the API
-- [~] **Settings page with watched folders** (this PR)
+- [x] **Settings page with watched folders**
   - [x] Server: remove a watched folder. Its models are removed from the library, nothing is deleted from disk.
   - [x] Server: folder-browser endpoint, so the screen can pick a folder on the server
   - [x] UI: Settings page, opened from the header, with the "Show samples" switch moved onto it
   - [x] UI: list, add (with a check that the folder exists), and remove folders
   - [x] UI: per-folder "include subfolders" choice when adding
   - [x] UI: per-folder Auto-scan switch (see area 4)
-  - [ ] UI: change a folder's other options after adding it, and choose file types
+- [ ] Change a folder's other options after adding it, and choose file types
 - [ ] Manual add, by reference: add a single file without watching its folder. Needs the folder-browser endpoint.
 - [ ] Manual add, by copying: copy the file into a Layerloft-managed folder
   - [ ] Decision: where the managed folder lives and who may write to it. This is the one place Layerloft writes model files, so AGENTS.md needs a rule for it first.
@@ -97,7 +97,7 @@ The rest can be done in any order.
 - [x] Scan button with a summary of what changed
 - [x] Empty and error states
 - [x] Light and dark theme that follows the system
-- [~] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch (PR #5)
+- [x] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch
 - [ ] Sort: name, date added, size, type, folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
 - [ ] Model detail page
@@ -165,8 +165,8 @@ The rest can be done in any order.
 
 ## 12. Running and sharing
 
-- [~] One command to build and start everything: `./start.sh` (PR #5)
-- [~] The server serves the built UI (PR #5)
+- [x] One command to build and start everything: `./start.sh`
+- [x] The server serves the built UI
 - [ ] Dockerfile, plus a compose example with the library folders mounted read-only
 - [ ] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off
   - [ ] A static data adapter for the web app (the UI already talks to the data through one interface)
@@ -176,7 +176,7 @@ The rest can be done in any order.
 
 ## 13. Testing and sample data
 
-- [~] Sample models: the traffic cone as STL, OBJ, 3MF, and a zip of its three parts (PR #5)
-- [~] Samples hide automatically once your own models appear, with a switch to show them again (PR #5)
+- [x] Sample models: the traffic cone as STL, OBJ, 3MF, and a zip of its three parts
+- [x] Samples hide automatically once your own models appear, with a switch to show them again
 - [ ] Test fixtures for broken or unusual files: an empty file, a truncated STL, a zip with no models
 - [ ] Browser-level tests for the UI (idea)
