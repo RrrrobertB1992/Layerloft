@@ -23,7 +23,9 @@ export function ModelTable({ models }: { models: Model[] }) {
             return (
               <tr key={model.id} className={missing === null ? undefined : 'row-missing'}>
                 <th scope="row" className="cell-name" title={model.name}>
-                  {model.name}
+                  <a className="row-link" href={`#/model/${model.id}`}>
+                    {model.name}
+                  </a>
                   {model.source === 'sample' && <SampleBadge />}
                 </th>
                 <td>{fileTypeLabel(model.name)}</td>

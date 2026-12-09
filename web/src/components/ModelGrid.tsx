@@ -17,7 +17,9 @@ export function ModelGrid({ models }: { models: Model[] }) {
             </div>
             <div className="card-body">
               <p className="card-name" title={model.name}>
-                {model.name}
+                <a className="card-link" href={`#/model/${model.id}`}>
+                  {model.name}
+                </a>
               </p>
               <p className={missing === null ? 'card-meta' : 'card-meta card-meta-missing'}>
                 {missing ?? formatBytes(model.size)}

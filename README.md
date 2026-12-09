@@ -2,7 +2,7 @@
 
 A local-first library for organizing your 3D printer models.
 
-> Early development. The UI can browse your library (cards or list, with Present and Missing tabs), start a scan, and manage your watched folders from the Settings page.
+> Early development. The UI can browse your library (cards or list, with Present and Missing tabs), open a model to see its files (and the model files inside a zip), start a scan, and manage your watched folders from the Settings page.
 
 ## Run it
 

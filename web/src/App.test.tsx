@@ -684,3 +684,165 @@ describe('auto-scan', () => {
     expect(unsubscribe).toHaveBeenCalled();
   });
 });
+
+describe('model page', () => {
+  const puzzle = model({
+    id: 7,
+    name: 'puzzle-box.zip',
+    path: '/models/puzzles/puzzle-box.zip',
+    size: 78_500_000,
+    files: [
+      {
+        id: 7,
+        path: '/models/puzzles/puzzle-box.zip',
+        name: 'puzzle-box.zip',
+        size: 78_500_000,
+        mtimeMs: 1_700_000_000_000,
+        hash: 'hash-7',
+        status: 'present',
+        missingSince: null,
+        parts: [
+          { id: 1, name: 'box_BASE.3mf', size: 24_700_000 },
+          { id: 2, name: 'box_LID.3mf', size: 33_000_000 },
+          { id: 3, name: 'parts/hinge.stl', size: 21_400_000 },
+        ],
+      },
+    ],
+  });
+  const missingModel = model({
+    id: 9,
+    name: 'lost.stl',
+    status: 'missing',
+    missingSince: '2026-12-05T10:00:00.000Z',
+    files: [
+      {
+        id: 9,
+        path: '/models/boats/lost.stl',
+        name: 'lost.stl',
+        size: 4_200_000,
+        mtimeMs: 1_700_000_000_000,
+        hash: 'hash-9',
+        status: 'missing',
+        missingSince: '2026-12-05T10:00:00.000Z',
+        parts: [],
+      },
+    ],
+  });
+  const sample = model({
+    id: -1,
+    name: 'traffic-cone.stl',
+    source: 'sample',
+    path: '/app/samples/traffic-cone.stl',
+  });
+
+  function apiWith(models: Model[], samples: Model[] = []): LibraryApi {
+    return fakeApi({
+      listModels: vi.fn().mockResolvedValue(models),
+      listSamples: vi.fn().mockResolvedValue(samples),
+    });
+  }
+
+  it('opens from the name on a card and from the name in the list', async () => {
+    render(<App api={apiWith([benchy, puzzle])} />);
+
+    const card = await screen.findByRole('link', { name: 'benchy.stl' });
+    expect(card.getAttribute('href')).toBe('#/model/1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    const row = screen.getByRole('link', { name: 'puzzle-box.zip' });
+    expect(row.getAttribute('href')).toBe('#/model/7');
+  });
+
+  it('shows a model with one file', async () => {
+    window.location.hash = '#/model/1';
+    render(<App api={apiWith([benchy, puzzle])} />);
+
+    expect(await screen.findByRole('heading', { name: 'benchy.stl' })).toBeTruthy();
+    expect(screen.getByText('Present').parentElement?.textContent).toBe('Present · 4.2 MB');
+    expect(screen.getByText('/models/boats')).toBeTruthy();
+    expect(screen.queryByText(/model files?/)).toBeNull();
+
+    const table = screen.getByRole('table', { name: 'Files in benchy.stl' });
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(2);
+    expect(
+      within(rows[1] as HTMLElement)
+        .getByRole('rowheader')
+        .getAttribute('title'),
+    ).toBe('/models/boats/benchy.stl');
+    expect(screen.queryByRole('link', { name: 'benchy.stl' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Grid' })).toBeNull();
+  });
+
+  it('lists the model files inside a zip under the zip', async () => {
+    window.location.hash = '#/model/7';
+    render(<App api={apiWith([benchy, puzzle])} />);
+
+    expect(await screen.findByRole('heading', { name: 'puzzle-box.zip' })).toBeTruthy();
+    expect(screen.getByText(/3 model files/)).toBeTruthy();
+
+    const table = screen.getByRole('table', { name: 'Files in puzzle-box.zip' });
+    const rows = within(table).getAllByRole('row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'NameTypeSize',
+      'puzzle-box.zipZIP78.5 MB',
+      'box_BASE.3mf3MF24.7 MB',
+      'box_LID.3mf3MF33.0 MB',
+      'parts/hinge.stlSTL21.4 MB',
+    ]);
+  });
+
+  it('marks a missing model and its missing file', async () => {
+    window.location.hash = '#/model/9';
+    render(<App api={apiWith([missingModel])} />);
+
+    expect(await screen.findByRole('heading', { name: 'lost.stl' })).toBeTruthy();
+    expect(screen.getAllByText(/Missing since Dec 5/)).toHaveLength(2);
+  });
+
+  it('opens a sample, without a folder or dates', async () => {
+    window.location.hash = '#/model/-1';
+    render(<App api={apiWith([benchy], [sample])} />);
+
+    expect(await screen.findByRole('heading', { name: /traffic-cone\.stl/ })).toBeTruthy();
+    expect(screen.getByText('Sample')).toBeTruthy();
+    expect(screen.queryByText('Folder')).toBeNull();
+    expect(screen.queryByText('First seen')).toBeNull();
+  });
+
+  it('says so when the model is not in the library, and links back', async () => {
+    window.location.hash = '#/model/404';
+    render(<App api={apiWith([benchy])} />);
+
+    expect(await screen.findByText('This model isn’t in your library.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '← Library' }).getAttribute('href')).toBe('#/');
+  });
+
+  it('goes back to the library with the same filter and view', async () => {
+    render(<App api={apiWith([benchy, missingModel])} />);
+    await screen.findByText('benchy.stl');
+    fireEvent.click(screen.getByRole('button', { name: /Missing/ }));
+    expect(screen.queryByText('benchy.stl')).toBeNull();
+
+    goTo('#/model/9');
+    expect(await screen.findByRole('heading', { name: 'lost.stl' })).toBeTruthy();
+    goTo('#/');
+
+    expect(await screen.findByRole('link', { name: 'lost.stl' })).toBeTruthy();
+    expect(screen.queryByText('benchy.stl')).toBeNull();
+  });
+
+  it('follows the address between pages', async () => {
+    render(<App api={apiWith([benchy])} />);
+    await screen.findByText('benchy.stl');
+
+    goTo('#/model/1');
+    expect(screen.getByRole('heading', { name: 'benchy.stl' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('#/settings');
+
+    goTo('#/model/not-a-number');
+    expect(screen.queryByRole('heading', { name: 'benchy.stl' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'benchy.stl' })).toBeTruthy();
+  });
+});

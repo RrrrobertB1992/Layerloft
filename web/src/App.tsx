@@ -4,6 +4,7 @@ import type { LibraryApi } from './api';
 import { EmptyState, type EmptyKind } from './components/EmptyState';
 import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
+import { ModelPage } from './components/ModelPage';
 import { ModelTable } from './components/ModelTable';
 import { summarizeScan } from './format';
 
@@ -48,8 +49,21 @@ function storeShowSamples(show: boolean): void {
 
 const SETTINGS_HASH = '#/settings';
 
-function readSettingsRoute(): boolean {
-  return window.location.hash === SETTINGS_HASH;
+type Route = { page: 'library' } | { page: 'settings' } | { page: 'model'; id: number };
+
+const MODEL_ROUTE = /^#\/model\/(-?\d+)$/;
+
+/** Where the address in the browser points. Anything unknown is the library. */
+function readRoute(): Route {
+  const hash = window.location.hash;
+  if (hash === SETTINGS_HASH) {
+    return { page: 'settings' };
+  }
+  const match = MODEL_ROUTE.exec(hash);
+  if (match?.[1] !== undefined) {
+    return { page: 'model', id: Number(match[1]) };
+  }
+  return { page: 'library' };
 }
 
 function errorMessage(error: unknown): string {
@@ -66,11 +80,11 @@ export function App({ api }: { api: LibraryApi }) {
   const [scanning, setScanning] = useState(false);
   const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [inSettings, setInSettings] = useState(readSettingsRoute);
+  const [route, setRoute] = useState(readRoute);
   const [changeCount, setChangeCount] = useState(0);
 
   useEffect(() => {
-    const onHashChange = () => setInSettings(readSettingsRoute());
+    const onHashChange = () => setRoute(readRoute());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -146,6 +160,8 @@ export function App({ api }: { api: LibraryApi }) {
     setView(next);
     storeView(next);
   }
+
+  const inSettings = route.page === 'settings';
 
   // Samples show while the library is empty, so there is something to look at.
   // Once the library has models they hide, unless you switch them back on.
@@ -241,7 +257,11 @@ export function App({ api }: { api: LibraryApi }) {
         />
       )}
 
-      {!inSettings && models !== null && (
+      {route.page === 'model' && models !== null && (
+        <ModelPage model={[...models, ...samples].find((candidate) => candidate.id === route.id)} />
+      )}
+
+      {route.page === 'library' && models !== null && (
         <>
           <div className="toolbar">
             <div className="segmented" role="group" aria-label="Filter models">
