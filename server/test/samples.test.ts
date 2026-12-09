@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/app.js';
 import { openDatabase } from '../src/db/database.js';
 import { listSamples } from '../src/library/samples.js';
+import { makeZip } from './helpers/zip.js';
 
 let root: string;
 
@@ -50,8 +51,26 @@ describe('listSamples', () => {
         hash: samples[1]?.hash,
         status: 'present',
         missingSince: null,
+        parts: [],
       },
     ]);
+  });
+
+  it('lists the model files inside a sample zip, with negative ids', async () => {
+    writeFileSync(
+      path.join(root, 'parts.zip'),
+      makeZip({ 'lid.stl': 'lid', 'base.stl': 'base!', 'photo.png': 'png' }),
+    );
+
+    const [sample] = await listSamples(root);
+
+    const parts = sample?.files[0]?.parts ?? [];
+    expect(parts.map(({ name, size }) => ({ name, size }))).toEqual([
+      { name: 'base.stl', size: 5 },
+      { name: 'lid.stl', size: 3 },
+    ]);
+    expect(parts.every((part) => part.id < 0)).toBe(true);
+    expect(new Set(parts.map((part) => part.id)).size).toBe(2);
   });
 
   it('has no samples when the folder does not exist', async () => {

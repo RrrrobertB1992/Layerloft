@@ -49,7 +49,7 @@ The rest can be done in any order.
 
 - [ ] **Multi-part models (owner).** One model entry can have several files, for example a puzzle that comes as one zip with six pieces.
   - [~] Database layout: a model has one or more files. Do this before tags exist, because tags attach to models. Every model still has exactly one file, and the API now lists them in `files`.
-  - [ ] Scanner: a zip in a watched folder becomes one model. The zip is read in place, never extracted.
+  - [~] Scanner: a zip in a watched folder becomes one model. The zip is read in place, never extracted. It is hashed as a whole, and the model files inside are listed from its index (`parts`). The same file in two zips is two models, on purpose.
   - [ ] Detail page lists every piece, with its own size and type.
   - [ ] Viewer shows the pieces, one at a time or together (see area 8).
   - [ ] Decision: should a folder of loose files ever count as one model? Today each file is its own model.
@@ -72,7 +72,7 @@ The rest can be done in any order.
   - [x] Watch a folder for changes, with a per-folder Auto-scan switch on the Settings page. Network drives often send no change notices, so those need a manual scan.
   - [ ] Rescan on a schedule, for folders that can't be watched (such as network drives)
 - [ ] Scan progress while a scan runs
-- [ ] Detect ZIP, 3MF and other containers during a scan (shared with area 3)
+- [ ] Detect ZIP, 3MF and other containers during a scan (shared with area 3). Zips are done, in the same PR as the zip scanner in area 3.
 
 ## 5. Watched folders and adding models
 
@@ -134,6 +134,7 @@ The rest can be done in any order.
 - [ ] Thumbnails
   - [ ] Use the preview image stored inside a 3MF when there is one
   - [ ] Render the others, on the server or in the browser
+  - [ ] Use an image inside a zip as the thumbnail (owner). Needs a zip-reading step that can pull one entry out, and the scanner to record which entries are images.
   - [ ] Cache thumbnails outside the model folders
 - [ ] Viewer for each piece of a multi-part model (needs area 3)
 - [ ] Measuring tool (idea)

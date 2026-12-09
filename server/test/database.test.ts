@@ -23,7 +23,12 @@ describe('openDatabase', () => {
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as { name: string }[];
-    expect(tables.map((table) => table.name)).toEqual(['folders', 'model_files', 'models']);
+    expect(tables.map((table) => table.name)).toEqual([
+      'folders',
+      'model_files',
+      'model_parts',
+      'models',
+    ]);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
 
     db.close();
@@ -152,5 +157,53 @@ describe('migration 3 (model files)', () => {
     expect(raw.prepare('SELECT id FROM model_files').all()).toEqual([{ id: 9 }]);
 
     raw.close();
+  });
+});
+
+describe('migration 4 (zip models)', () => {
+  it('adds .zip to existing folders that lack it, and leaves the others alone', () => {
+    const raw = new Database(':memory:');
+    raw.pragma('foreign_keys = ON');
+    for (const [index, sql] of migrations.slice(0, 3).entries()) {
+      raw.exec(sql);
+      raw.pragma(`user_version = ${index + 1}`);
+    }
+    const insert = raw.prepare(
+      `INSERT INTO folders (path, recursive, extensions, created_at) VALUES (?, 1, ?, 'now')`,
+    );
+    insert.run('/a', '.stl,.3mf');
+    insert.run('/b', '.stl,.zip,.obj');
+    insert.run('/c', '.zip');
+    insert.run('/d', '.stl,.myzip');
+
+    migrate(raw);
+
+    expect(raw.pragma('user_version', { simple: true })).toBe(migrations.length);
+    expect(raw.prepare('SELECT path, extensions FROM folders ORDER BY path').all()).toEqual([
+      { path: '/a', extensions: '.stl,.3mf,.zip' },
+      { path: '/b', extensions: '.stl,.zip,.obj' },
+      { path: '/c', extensions: '.zip' },
+      { path: '/d', extensions: '.stl,.myzip,.zip' },
+    ]);
+
+    raw.close();
+  });
+
+  it('removes the parts of a file when the file is removed', () => {
+    const db = openDatabase(':memory:');
+    db.prepare(
+      `INSERT INTO models (id, name, status, source, first_seen_at, last_seen_at)
+       VALUES (1, 'p.zip', 'present', 'scan', 'x', 'x')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO model_files (id, model_id, path, name, size, mtime_ms, hash, status)
+       VALUES (1, 1, '/p.zip', 'p.zip', 1, 1, 'h', 'present')`,
+    ).run();
+    db.prepare(`INSERT INTO model_parts (file_id, name, size) VALUES (1, 'a.stl', 5)`).run();
+
+    db.prepare('DELETE FROM models WHERE id = 1').run();
+
+    expect(db.prepare('SELECT * FROM model_parts').all()).toEqual([]);
+    db.close();
   });
 });

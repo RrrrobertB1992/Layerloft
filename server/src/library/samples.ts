@@ -1,10 +1,33 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { DEFAULT_MODEL_EXTENSIONS, type Model } from '@layerloft/shared';
+import {
+  DEFAULT_MODEL_EXTENSIONS,
+  ZIP_EXTENSION,
+  type Model,
+  type ModelPart,
+} from '@layerloft/shared';
+import { listZipModels } from './zip.js';
 
 /** Sample files can also be zips, for testing zipped models. */
-const SAMPLE_EXTENSIONS = new Set([...DEFAULT_MODEL_EXTENSIONS, '.zip']);
+const SAMPLE_EXTENSIONS = new Set([...DEFAULT_MODEL_EXTENSIONS, ZIP_EXTENSION]);
+
+/**
+ * The model files inside a sample zip. A sample that is not a readable zip has
+ * none. Part ids are negative, like sample ids, so they never clash with parts
+ * in the library database.
+ */
+async function listSampleParts(filePath: string, sampleId: number): Promise<ModelPart[]> {
+  if (path.extname(filePath).toLowerCase() !== ZIP_EXTENSION) {
+    return [];
+  }
+  try {
+    const parts = await listZipModels(filePath);
+    return parts.map((part, position) => ({ id: sampleId * 10_000 - position, ...part }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Lists the sample models in a folder. Samples are not stored in the library
@@ -35,6 +58,7 @@ export async function listSamples(dir: string): Promise<Model[]> {
       const [info, content] = await Promise.all([stat(filePath), readFile(filePath)]);
       const hash = createHash('sha256').update(content).digest('hex');
       const modified = info.mtime.toISOString();
+      const parts = await listSampleParts(filePath, -(index + 1));
       return {
         id: -(index + 1),
         path: filePath,
@@ -57,6 +81,7 @@ export async function listSamples(dir: string): Promise<Model[]> {
             hash,
             status: 'present',
             missingSince: null,
+            parts,
           },
         ],
       };

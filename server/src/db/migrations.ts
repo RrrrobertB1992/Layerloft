@@ -81,4 +81,21 @@ export const migrations: readonly string[] = [
   CREATE INDEX model_files_model ON model_files (model_id);
   CREATE INDEX model_files_hash ON model_files (hash);
   `,
+
+  // 4: models can come from zip files. `model_parts` lists the model files
+  // inside a zip, read from the zip's index. Folders that already exist start
+  // scanning for zips too.
+  `
+  CREATE TABLE model_parts (
+    id INTEGER PRIMARY KEY,
+    file_id INTEGER NOT NULL REFERENCES model_files (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    UNIQUE (file_id, name)
+  ) STRICT;
+
+  UPDATE folders
+     SET extensions = extensions || ',.zip'
+   WHERE ',' || extensions || ',' NOT LIKE '%,.zip,%';
+  `,
 ];

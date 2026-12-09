@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   APP_NAME,
-  DEFAULT_MODEL_EXTENSIONS,
+  DEFAULT_FOLDER_EXTENSIONS,
   LIBRARY_CHANGED_EVENT,
   type AddFolderRequest,
   type BrowseResponse,
@@ -239,7 +239,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           {
             path: folderPath,
             recursive,
-            extensions: normalizeExtensions(extensions ?? DEFAULT_MODEL_EXTENSIONS),
+            extensions: normalizeExtensions(extensions ?? DEFAULT_FOLDER_EXTENSIONS),
             autoScan,
           },
           new Date(),

@@ -4,6 +4,8 @@ import type {
   FolderSummary,
   Model,
   ModelFile,
+  ModelPart,
+  ModelPartInfo,
   ModelSource,
   ModelStatus,
 } from '@layerloft/shared';
@@ -40,8 +42,15 @@ interface FileRow {
   missing_since: string | null;
 }
 
+interface PartRow {
+  id: number;
+  file_id: number;
+  name: string;
+  size: number;
+}
+
 /** A file of a model, with the id of the model it belongs to. */
-export interface FileRecord extends ModelFile {
+export interface FileRecord extends Omit<ModelFile, 'parts'> {
   modelId: number;
 }
 
@@ -79,7 +88,7 @@ function toFile(row: FileRow): FileRecord {
   };
 }
 
-function toModelFile(file: FileRecord): ModelFile {
+function toModelFile(file: FileRecord, parts: ModelPart[]): ModelFile {
   return {
     id: file.id,
     path: file.path,
@@ -89,6 +98,7 @@ function toModelFile(file: FileRecord): ModelFile {
     hash: file.hash,
     status: file.status,
     missingSince: file.missingSince,
+    parts,
   };
 }
 
@@ -236,10 +246,18 @@ export function listModels(db: Db, status?: ModelStatus): Model[] {
           .all(status)
   ) as ModelRow[];
 
+  const partsByFile = new Map<number, ModelPart[]>();
+  const partRows = db.prepare('SELECT * FROM model_parts ORDER BY name, id').all() as PartRow[];
+  for (const row of partRows) {
+    const parts = partsByFile.get(row.file_id) ?? [];
+    parts.push({ id: row.id, name: row.name, size: row.size });
+    partsByFile.set(row.file_id, parts);
+  }
+
   const filesByModel = new Map<number, ModelFile[]>();
   for (const file of listFileRecords(db)) {
     const files = filesByModel.get(file.modelId) ?? [];
-    files.push(toModelFile(file));
+    files.push(toModelFile(file, partsByFile.get(file.id) ?? []));
     filesByModel.set(file.modelId, files);
   }
 
@@ -253,8 +271,23 @@ export function listModels(db: Db, status?: ModelStatus): Model[] {
   return models;
 }
 
-/** Adds a new model that has one file. */
-export function insertModel(db: Db, file: FileDetails, source: ModelSource, now: Date): void {
+/** Replaces the list of model files inside a zip. */
+function replaceParts(db: Db, fileId: number, parts: ModelPartInfo[]): void {
+  db.prepare('DELETE FROM model_parts WHERE file_id = ?').run(fileId);
+  const insert = db.prepare('INSERT INTO model_parts (file_id, name, size) VALUES (?, ?, ?)');
+  for (const part of parts) {
+    insert.run(fileId, part.name, part.size);
+  }
+}
+
+/** Adds a new model that has one file. `parts` is the list of model files if that file is a zip. */
+export function insertModel(
+  db: Db,
+  file: FileDetails,
+  source: ModelSource,
+  now: Date,
+  parts: ModelPartInfo[] = [],
+): void {
   const timestamp = now.toISOString();
   db.transaction(() => {
     const result = db
@@ -263,10 +296,13 @@ export function insertModel(db: Db, file: FileDetails, source: ModelSource, now:
          VALUES (?, 'present', ?, ?, ?, NULL)`,
       )
       .run(file.name, source, timestamp, timestamp);
-    db.prepare(
-      `INSERT INTO model_files (model_id, path, name, size, mtime_ms, hash, status, missing_since)
-       VALUES (?, ?, ?, ?, ?, ?, 'present', NULL)`,
-    ).run(result.lastInsertRowid, file.path, file.name, file.size, file.mtimeMs, file.hash);
+    const fileResult = db
+      .prepare(
+        `INSERT INTO model_files (model_id, path, name, size, mtime_ms, hash, status, missing_since)
+         VALUES (?, ?, ?, ?, ?, ?, 'present', NULL)`,
+      )
+      .run(result.lastInsertRowid, file.path, file.name, file.size, file.mtimeMs, file.hash);
+    replaceParts(db, Number(fileResult.lastInsertRowid), parts);
   })();
 }
 
@@ -297,8 +333,17 @@ function modelIdOf(db: Db, fileId: number): number {
   return row.model_id;
 }
 
-/** Records that a known file is present, with its current details. */
-export function markPresent(db: Db, fileId: number, file: FileDetails, now: Date): void {
+/**
+ * Records that a known file is present, with its current details. If `parts`
+ * is given, it replaces the list of model files inside the zip.
+ */
+export function markPresent(
+  db: Db,
+  fileId: number,
+  file: FileDetails,
+  now: Date,
+  parts?: ModelPartInfo[],
+): void {
   const timestamp = now.toISOString();
   db.transaction(() => {
     const modelId = modelIdOf(db, fileId);
@@ -308,6 +353,9 @@ export function markPresent(db: Db, fileId: number, file: FileDetails, now: Date
               status = 'present', missing_since = NULL
         WHERE id = ?`,
     ).run(file.path, file.name, file.size, file.mtimeMs, file.hash, fileId);
+    if (parts !== undefined) {
+      replaceParts(db, fileId, parts);
+    }
     // A model with one file is named after that file, so a rename follows.
     const count = db
       .prepare('SELECT COUNT(*) AS n FROM model_files WHERE model_id = ?')

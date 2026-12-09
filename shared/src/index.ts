@@ -2,13 +2,22 @@
 
 export const APP_NAME = 'Layerloft';
 
-/** File extensions treated as 3D models when scanning a folder. */
+/** File extensions treated as 3D models, whether they are loose files or inside a zip. */
 export const DEFAULT_MODEL_EXTENSIONS: readonly string[] = [
   '.stl',
   '.3mf',
   '.obj',
   '.step',
   '.stp',
+];
+
+/** Extension of zip files. A zip with model files inside is one model. */
+export const ZIP_EXTENSION = '.zip';
+
+/** File extensions a newly added watched folder scans for. */
+export const DEFAULT_FOLDER_EXTENSIONS: readonly string[] = [
+  ...DEFAULT_MODEL_EXTENSIONS,
+  ZIP_EXTENSION,
 ];
 
 /** Response body of `GET /api/health`. */
@@ -38,6 +47,7 @@ export interface Folder {
 export interface AddFolderRequest {
   path: string;
   recursive?: boolean;
+  /** Defaults to the model types and `.zip`. */
   extensions?: string[];
   /** Defaults to true. */
   autoScan?: boolean;
@@ -95,6 +105,18 @@ export type ModelStatus = 'present' | 'missing';
  */
 export type ModelSource = 'scan' | 'manual' | 'sample';
 
+/** A model file found inside a zip. Read from the zip's index, never extracted. */
+export interface ModelPartInfo {
+  /** Path of the entry inside the zip, for example `parts/lid.stl`. */
+  name: string;
+  /** Uncompressed size in bytes. */
+  size: number;
+}
+
+export interface ModelPart extends ModelPartInfo {
+  id: number;
+}
+
 /** One file of a model. */
 export interface ModelFile {
   id: number;
@@ -110,6 +132,11 @@ export interface ModelFile {
   status: ModelStatus;
   /** When the file was first noticed missing, or null if it is present. */
   missingSince: string | null;
+  /**
+   * The model files inside this file, if it is a zip. Empty for any other
+   * file. The zip is one file with one hash, and its parts are not hashed.
+   */
+  parts: ModelPart[];
 }
 
 export interface Model {
