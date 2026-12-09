@@ -64,7 +64,8 @@ The server listens on `127.0.0.1` only by default. These environment variables c
 
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
 
-- **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default). Symbolic links are skipped.
+- **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default) and for zip files. Symbolic links are skipped.
+- **Zip files** that contain model files are one model each. Layerloft reads only the zip's index to list the model files inside (in `parts`), and never extracts or changes the zip. The zip is hashed as a whole, so the same model file in two different zips gives two separate models. Folders, other file types, nested zips, and the extra `__MACOSX` files that macOS adds to zips are ignored. A zip with no model files is not a model, and a zip that cannot be read (for example one that is still downloading) is reported by the scan and tried again next time. Folders that were added before zip support were updated to include `.zip`.
 - **Auto-scan** uses the file system's own change notices. Network drives (SMB, NFS, a NAS share) often send none, so for those turn Auto-scan off and use **Scan now**. If a folder can't be watched, Settings says why. When the server starts, folders with Auto-scan on are scanned once to catch up.
 - A model has one or more files. For now every scanned file is its own model with one file, and the API lists each model's files in `files`. A model is `missing` if any of its files is missing.
 - Each file is identified by a SHA-256 hash of its content. Files whose size and modification time did not change are not read again on later scans.
@@ -73,18 +74,18 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 
 ## API (early, will change)
 
-| Endpoint                         | What it does                                                        |
-| -------------------------------- | ------------------------------------------------------------------- |
-| `GET /api/health`                | Is the server running                                               |
-| `GET /api/folders`               | List the watched folders, with model counts                         |
-| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`  |
-| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library       |
-| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                    |
-| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)    |
-| `GET /api/events`                | Server-sent events: `library-changed` when the library changes      |
-| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed       |
-| `GET /api/models?status=missing` | List models and their files, optionally only `present` or `missing` |
-| `GET /api/samples`               | List the sample models that ship with Layerloft                     |
+| Endpoint                         | What it does                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /api/health`                | Is the server running                                                          |
+| `GET /api/folders`               | List the watched folders, with model counts                                    |
+| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`             |
+| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library                  |
+| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                               |
+| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)               |
+| `GET /api/events`                | Server-sent events: `library-changed` when the library changes                 |
+| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                  |
+| `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing` |
+| `GET /api/samples`               | List the sample models that ship with Layerloft                                |
 
 The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 

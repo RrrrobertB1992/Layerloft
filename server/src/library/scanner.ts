@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Folder, ScanSummary } from '@layerloft/shared';
+import {
+  ZIP_EXTENSION,
+  type Folder,
+  type ModelPartInfo,
+  type ScanSummary,
+} from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 import {
   insertModel,
@@ -13,6 +18,7 @@ import {
   touchFile,
   type FileRecord,
 } from './repository.js';
+import { listZipModels } from './zip.js';
 
 export interface ScanOptions {
   /** Clock, replaceable in tests. */
@@ -42,6 +48,10 @@ export async function hashFile(filePath: string): Promise<string> {
     hash.update(chunk as Buffer);
   }
   return hash.digest('hex');
+}
+
+function isZip(file: { path: string }): boolean {
+  return path.extname(file.path).toLowerCase() === ZIP_EXTENSION;
 }
 
 function errorMessage(error: unknown): string {
@@ -142,6 +152,9 @@ async function mapLimit<T, R>(
  *   model, moved. Its tags and notes stay with it.
  * - Models whose file is gone are marked missing, not deleted.
  * - A missing model whose file shows up again is restored.
+ * - A zip with model files inside is one model. The zip is hashed as a whole,
+ *   and only its index is read to list the model files inside. A zip with no
+ *   model files is not a model, and an unreadable zip is reported and skipped.
  *
  * The scan only reads files. It never writes to, renames, or deletes them.
  */
@@ -167,7 +180,7 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
   const known = listFileRecords(db);
   const knownPaths = new Set(known.map((file) => file.path));
   const unchanged: FileRecord[] = [];
-  const changed: { model: FileRecord; file: FileInfo }[] = [];
+  let changed: { model: FileRecord; file: FileInfo }[] = [];
   const vanished: FileRecord[] = [];
 
   for (const model of known) {
@@ -192,9 +205,31 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
     }
   }
 
-  const newFiles = [...found.values()].filter((file) => !knownPaths.has(file.path));
+  let newFiles = [...found.values()].filter((file) => !knownPaths.has(file.path));
 
-  // 3. Hash the files that are new or changed.
+  // 3. Read the index of each new or changed zip, before hashing anything.
+  // This is cheap, and it keeps zips without models from being hashed on
+  // every scan.
+  const zipParts = new Map<string, ModelPartInfo[]>();
+  const unreadableZips = new Set<string>();
+  const zips = [...changed.map((entry) => entry.file), ...newFiles].filter(isZip);
+  await mapLimit(zips, options.hashConcurrency ?? 4, async (file) => {
+    try {
+      zipParts.set(file.path, await listZipModels(file.path));
+    } catch (error) {
+      unreadableZips.add(file.path);
+      summary.errors.push(`Cannot read zip ${file.path}: ${errorMessage(error)}`);
+    }
+  });
+  // A zip that cannot be read right now (for example one still being
+  // downloaded) is left as it is and tried again on the next scan.
+  changed = changed.filter((entry) => !unreadableZips.has(entry.file.path));
+  newFiles = newFiles.filter(
+    (file) =>
+      !unreadableZips.has(file.path) && !(isZip(file) && zipParts.get(file.path)?.length === 0),
+  );
+
+  // 4. Hash the files that are new or changed.
   const toHash = [...changed.map((entry) => entry.file), ...newFiles];
   const hashedFiles = await mapLimit(
     toHash,
@@ -215,7 +250,7 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
     }
   }
 
-  // 4. Write all changes at once.
+  // 5. Write all changes at once.
   const timestamp = now();
   db.transaction(() => {
     for (const model of unchanged) {
@@ -232,7 +267,7 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
       if (hashedFile === undefined) {
         continue;
       }
-      markPresent(db, model.id, hashedFile, timestamp);
+      markPresent(db, model.id, hashedFile, timestamp, zipParts.get(file.path));
       if (model.status === 'missing') {
         summary.restored++;
       } else {
@@ -255,10 +290,10 @@ export async function scanLibrary(db: Db, options: ScanOptions = {}): Promise<Sc
       }
       const match = vanishedByHash.get(hashedFile.hash)?.shift();
       if (match === undefined) {
-        insertModel(db, hashedFile, 'scan', timestamp);
+        insertModel(db, hashedFile, 'scan', timestamp, zipParts.get(file.path));
         summary.added++;
       } else {
-        markPresent(db, match.id, hashedFile, timestamp);
+        markPresent(db, match.id, hashedFile, timestamp, zipParts.get(file.path));
         matched.add(match.id);
         if (match.status === 'missing') {
           summary.restored++;

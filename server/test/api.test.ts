@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/app.js';
 import { openDatabase } from '../src/db/database.js';
+import { makeZip } from './helpers/zip.js';
 
 let app: FastifyInstance;
 let root: string;
@@ -32,7 +33,7 @@ describe('POST /api/folders', () => {
     expect(response.json<Folder>()).toMatchObject({
       path: root,
       recursive: true,
-      extensions: ['.stl', '.3mf', '.obj', '.step', '.stp'],
+      extensions: ['.stl', '.3mf', '.obj', '.step', '.stp', '.zip'],
     });
   });
 
@@ -117,6 +118,26 @@ describe('POST /api/scan and GET /api/models', () => {
         source: 'scan',
         files: [{ name: 'benchy.stl', status: 'present' }],
       },
+    ]);
+  });
+
+  it('lists a zip as one model, with the model files inside it as parts', async () => {
+    writeFileSync(
+      path.join(root, 'puzzle.zip'),
+      makeZip({ 'one.stl': 'one', 'two.stl': 'twotwo', 'photo.png': 'png' }),
+    );
+    await addFolder({ path: root });
+
+    const scan = await app.inject({ method: 'POST', url: '/api/scan' });
+    const models = await app.inject({ method: 'GET', url: '/api/models' });
+
+    expect(scan.json<ScanResponse>().summary).toMatchObject({ added: 1, errors: [] });
+    const [model] = models.json<ModelsResponse>().models;
+    expect(model).toMatchObject({ name: 'puzzle.zip', status: 'present', source: 'scan' });
+    expect(model?.files).toHaveLength(1);
+    expect(model?.files[0]?.parts.map(({ name, size }) => ({ name, size }))).toEqual([
+      { name: 'one.stl', size: 3 },
+      { name: 'two.stl', size: 6 },
     ]);
   });
 

@@ -29,6 +29,7 @@ function model(overrides: Partial<Model> & Pick<Model, 'id' | 'name'>): Model {
         hash: base.hash,
         status: base.status,
         missingSince: base.missingSince,
+        parts: [],
       },
     ],
     ...overrides,

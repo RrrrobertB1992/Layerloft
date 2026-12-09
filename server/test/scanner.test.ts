@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_EXTENSIONS } from '@layerloft/shared';
+import { DEFAULT_FOLDER_EXTENSIONS, DEFAULT_MODEL_EXTENSIONS } from '@layerloft/shared';
 import {
   mkdirSync,
   mkdtempSync,
@@ -16,8 +16,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Db } from '../src/db/database.js';
-import { addFolder, listModels, markFileMissing } from '../src/library/repository.js';
-import { scanLibrary } from '../src/library/scanner.js';
+import { addFolder, listModels, markFileMissing, removeFolder } from '../src/library/repository.js';
+import { hashFile, scanLibrary } from '../src/library/scanner.js';
+import { makeZip } from './helpers/zip.js';
 
 let db: Db;
 let root: string;
@@ -33,7 +34,11 @@ afterEach(() => {
 });
 
 /** Creates a file with the given content and a fixed modification time. */
-function makeFile(relativePath: string, content: string, mtimeSeconds = 1_700_000_000): string {
+function makeFile(
+  relativePath: string,
+  content: string | Buffer,
+  mtimeSeconds = 1_700_000_000,
+): string {
   const fullPath = path.join(root, relativePath);
   mkdirSync(path.dirname(fullPath), { recursive: true });
   writeFileSync(fullPath, content);
@@ -41,13 +46,17 @@ function makeFile(relativePath: string, content: string, mtimeSeconds = 1_700_00
   return fullPath;
 }
 
-function watch(relativePath = '.', recursive = true): void {
+function watch(
+  relativePath = '.',
+  recursive = true,
+  extensions: readonly string[] = DEFAULT_FOLDER_EXTENSIONS,
+): void {
   addFolder(
     db,
     {
       path: path.resolve(root, relativePath),
       recursive,
-      extensions: [...DEFAULT_MODEL_EXTENSIONS],
+      extensions: [...extensions],
       autoScan: false,
     },
     new Date(),
@@ -356,5 +365,193 @@ describe('models with several files', () => {
     ).run();
     markFileMissing(db, 1, now);
     expect(listModels(db)[0]?.status).toBe('missing');
+  });
+});
+
+/** Creates a zip file with the given entries and a fixed modification time. */
+function makeZipFile(
+  relativePath: string,
+  entries: Record<string, string>,
+  mtimeSeconds = 1_700_000_000,
+): string {
+  return makeFile(relativePath, makeZip(entries), mtimeSeconds);
+}
+
+function partNames(modelName: string): string[] {
+  const model = listModels(db).find((candidate) => candidate.name === modelName);
+  return (model?.files[0]?.parts ?? []).map((part) => part.name);
+}
+
+describe('zip models', () => {
+  it('makes one model from a zip, hashes the zip as a whole, and lists the model files inside', async () => {
+    const zip = makeZipFile('puzzle.zip', {
+      'one.stl': 'one',
+      'two.stl': 'twotwo',
+      'a.png': 'png',
+    });
+    watch();
+
+    const summary = await scanLibrary(db);
+
+    expect(summary).toMatchObject({ added: 1, errors: [] });
+    const models = listModels(db);
+    expect(models).toHaveLength(1);
+    expect(models[0]).toMatchObject({ name: 'puzzle.zip', status: 'present', source: 'scan' });
+    expect(models[0]?.files).toHaveLength(1);
+    expect(models[0]?.files[0]?.hash).toBe(await hashFile(zip));
+    expect(partNames('puzzle.zip')).toEqual(['one.stl', 'two.stl']);
+    expect(models[0]?.files[0]?.parts.map((part) => part.size)).toEqual([3, 6]);
+  });
+
+  it('never extracts the zip', async () => {
+    makeZipFile('puzzle.zip', { 'one.stl': 'one' });
+    watch();
+
+    await scanLibrary(db);
+
+    expect(readdirSync(root)).toEqual(['puzzle.zip']);
+  });
+
+  it('treats the same model file in two zips as two separate models', async () => {
+    makeZipFile('a.zip', { 'lid.stl': 'same lid' });
+    makeZipFile('b.zip', { 'lid.stl': 'same lid' });
+    watch();
+
+    await scanLibrary(db);
+
+    expect(names()).toEqual(['a.zip', 'b.zip']);
+    expect(partNames('a.zip')).toEqual(['lid.stl']);
+    expect(partNames('b.zip')).toEqual(['lid.stl']);
+  });
+
+  it('does not make a model from a zip with no model files, and picks it up if one is added later', async () => {
+    makeZipFile('photos.zip', { 'cat.png': 'png' });
+    watch();
+
+    const first = await scanLibrary(db);
+    expect(first).toMatchObject({ added: 0, errors: [] });
+    expect(names()).toEqual([]);
+
+    makeZipFile('photos.zip', { 'cat.png': 'png', 'cat.stl': 'cat' }, 1_700_000_100);
+    const second = await scanLibrary(db);
+
+    expect(second).toMatchObject({ added: 1, errors: [] });
+    expect(partNames('photos.zip')).toEqual(['cat.stl']);
+  });
+
+  it('reports a zip it cannot read and skips it, then adds it once it is complete', async () => {
+    const whole = makeZip({ 'lid.stl': 'lid' });
+    makeFile('half.zip', whole.subarray(0, 40));
+    watch();
+
+    const first = await scanLibrary(db);
+    expect(first.added).toBe(0);
+    expect(first.errors).toHaveLength(1);
+    expect(first.errors[0]).toContain('half.zip');
+    expect(names()).toEqual([]);
+
+    makeFile('half.zip', whole, 1_700_000_100);
+    const second = await scanLibrary(db);
+
+    expect(second).toMatchObject({ added: 1, errors: [] });
+    expect(partNames('half.zip')).toEqual(['lid.stl']);
+  });
+
+  it('does not read an unchanged zip again', async () => {
+    makeZipFile('puzzle.zip', { 'one.stl': 'one' });
+    watch();
+    const now = () => new Date('2026-12-09T12:00:00Z');
+    await scanLibrary(db, { now });
+    const before = listModels(db)[0];
+
+    const summary = await scanLibrary(db, { now });
+
+    expect(summary).toMatchObject({ added: 0, updated: 0, unchanged: 1 });
+    expect(listModels(db)[0]).toEqual(before);
+  });
+
+  it('updates the model files when the zip changes, and keeps the model', async () => {
+    makeZipFile('puzzle.zip', { 'one.stl': 'one', 'two.stl': 'two' });
+    watch();
+    await scanLibrary(db);
+    const id = listModels(db)[0]?.id;
+
+    makeZipFile('puzzle.zip', { 'two.stl': 'two', 'three.stl': 'three' }, 1_700_000_100);
+    const summary = await scanLibrary(db);
+
+    expect(summary).toMatchObject({ added: 0, updated: 1, errors: [] });
+    expect(listModels(db)[0]?.id).toBe(id);
+    expect(partNames('puzzle.zip')).toEqual(['three.stl', 'two.stl']);
+  });
+
+  it('keeps a model as it was when its zip becomes unreadable, and reports it', async () => {
+    const zip = makeZipFile('puzzle.zip', { 'one.stl': 'one' });
+    watch();
+    await scanLibrary(db);
+    const before = listModels(db)[0];
+
+    writeFileSync(zip, 'half-written');
+    utimesSync(zip, 1_700_000_100, 1_700_000_100);
+    const summary = await scanLibrary(db);
+
+    expect(summary.errors).toHaveLength(1);
+    expect(summary).toMatchObject({ updated: 0, markedMissing: 0 });
+    expect(listModels(db)[0]).toEqual(before);
+  });
+
+  it('follows a moved zip by its hash and keeps its model files', async () => {
+    const zip = makeZipFile('old/puzzle.zip', { 'one.stl': 'one' });
+    watch();
+    await scanLibrary(db);
+    const id = listModels(db)[0]?.id;
+
+    mkdirSync(path.join(root, 'new'));
+    renameSync(zip, path.join(root, 'new', 'puzzle.zip'));
+    const summary = await scanLibrary(db);
+
+    expect(summary).toMatchObject({ added: 0, moved: 1, markedMissing: 0 });
+    expect(listModels(db)[0]).toMatchObject({ id, status: 'present' });
+    expect(listModels(db)[0]?.path).toBe(path.join(root, 'new', 'puzzle.zip'));
+    expect(partNames('puzzle.zip')).toEqual(['one.stl']);
+  });
+
+  it('marks a deleted zip missing, keeps its model files, and restores it when it returns', async () => {
+    const zip = makeZipFile('puzzle.zip', { 'one.stl': 'one' });
+    watch();
+    await scanLibrary(db);
+    const content = readFileSync(zip);
+
+    unlinkSync(zip);
+    const gone = await scanLibrary(db);
+    expect(gone.markedMissing).toBe(1);
+    expect(listModels(db)[0]?.status).toBe('missing');
+    expect(partNames('puzzle.zip')).toEqual(['one.stl']);
+
+    makeFile('puzzle.zip', content);
+    const back = await scanLibrary(db);
+    expect(back).toMatchObject({ restored: 1, added: 0 });
+    expect(listModels(db)[0]?.status).toBe('present');
+  });
+
+  it('ignores zips in a folder whose file types do not include .zip', async () => {
+    makeZipFile('puzzle.zip', { 'one.stl': 'one' });
+    makeFile('loose.stl', 'loose');
+    watch('.', true, DEFAULT_MODEL_EXTENSIONS);
+
+    await scanLibrary(db);
+
+    expect(names()).toEqual(['loose.stl']);
+  });
+
+  it('removes the model files of a zip when its folder is removed', async () => {
+    makeZipFile('puzzle.zip', { 'one.stl': 'one' });
+    watch();
+    await scanLibrary(db);
+    const folderId = (db.prepare('SELECT id FROM folders').get() as { id: number }).id;
+
+    const result = removeFolder(db, folderId);
+
+    expect(result).toEqual({ removedModels: 1 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM model_parts').get()).toEqual({ n: 0 });
   });
 });
