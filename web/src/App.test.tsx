@@ -1,5 +1,5 @@
-import type { Model, ScanSummary } from '@layerloft/shared';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { BrowseResponse, Folder, FolderSummary, Model, ScanSummary } from '@layerloft/shared';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { LibraryApi } from './api';
@@ -43,17 +43,47 @@ const noChanges: ScanSummary = {
   errors: [],
 };
 
+const plainFolder: Folder = {
+  id: 1,
+  path: '/models/boats',
+  recursive: true,
+  extensions: ['.stl'],
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+const home: BrowseResponse = {
+  path: '/home/robert',
+  parent: '/home',
+  folders: ['models', 'Documents'],
+};
+
+function folderSummary(overrides: Partial<FolderSummary> = {}): FolderSummary {
+  return { ...plainFolder, modelCount: 142, missingCount: 0, ...overrides };
+}
+
+function goTo(hash: string) {
+  act(() => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+}
+
 function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
   return {
     listModels: vi.fn().mockResolvedValue([benchy, gear, clip]),
     listSamples: vi.fn().mockResolvedValue([]),
     scan: vi.fn().mockResolvedValue(noChanges),
+    listFolders: vi.fn().mockResolvedValue([]),
+    addFolder: vi.fn().mockResolvedValue(plainFolder),
+    removeFolder: vi.fn().mockResolvedValue({ removedModels: 142 }),
+    browse: vi.fn().mockResolvedValue(home),
     ...overrides,
   };
 }
 
 beforeEach(() => {
   localStorage.clear();
+  window.location.hash = '';
 });
 
 afterEach(() => {
@@ -228,8 +258,11 @@ describe('sample models', () => {
     expect(screen.queryByText('traffic-cone.stl')).toBeNull();
     expect(screen.queryByText(/These are sample models/)).toBeNull();
     expect(screen.getByRole('button', { name: 'All 3' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Show samples' })).toBeNull();
 
+    goTo('#/settings');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show samples' }));
+    goTo('#/');
 
     expect(screen.getByText('traffic-cone.stl')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'All 4' })).toBeTruthy();
@@ -240,8 +273,10 @@ describe('sample models', () => {
     const api = fakeApi({ listSamples: vi.fn().mockResolvedValue([cone]) });
     const first = render(<App api={api} />);
     await screen.findByText('benchy.stl');
+    goTo('#/settings');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show samples' }));
     first.unmount();
+    window.location.hash = '';
 
     render(<App api={api} />);
 
@@ -267,5 +302,248 @@ describe('sample models', () => {
 
     expect(await screen.findByText('benchy.stl')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('settings page', () => {
+  it('opens from the header and goes back to the library', async () => {
+    render(<App api={fakeApi()} />);
+    await screen.findByText('benchy.stl');
+
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('#/settings');
+    goTo('#/settings');
+
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(screen.queryByText('benchy.stl')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('href')).toBe('#/');
+
+    goTo('#/');
+
+    expect(await screen.findByText('benchy.stl')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
+  });
+
+  it('opens straight to settings from the address', async () => {
+    window.location.hash = '#/settings';
+    render(<App api={fakeApi()} />);
+
+    expect(await screen.findByRole('heading', { name: 'Watched folders' })).toBeTruthy();
+  });
+
+  it('links to settings from the empty library', async () => {
+    render(<App api={fakeApi({ listModels: vi.fn().mockResolvedValue([]) })} />);
+
+    const heading = await screen.findByRole('heading', { name: 'Start your library' });
+    const link = within(heading.parentElement as HTMLElement).getByRole('link', {
+      name: 'Settings',
+    });
+
+    expect(link.getAttribute('href')).toBe('#/settings');
+  });
+
+  it('lists the watched folders with their model counts', async () => {
+    const api = fakeApi({
+      listFolders: vi.fn().mockResolvedValue([
+        folderSummary(),
+        folderSummary({
+          id: 2,
+          path: '/mnt/nas/stl',
+          recursive: false,
+          modelCount: 1,
+          missingCount: 1,
+        }),
+      ]),
+    });
+    render(<App api={api} />);
+    goTo('#/settings');
+
+    expect(await screen.findByText('/models/boats')).toBeTruthy();
+    expect(screen.getByText('Includes subfolders · 142 models')).toBeTruthy();
+    expect(screen.getByText('This folder only · 1 model · 1 missing')).toBeTruthy();
+  });
+
+  it('says so when there are no watched folders', async () => {
+    render(<App api={fakeApi()} />);
+    goTo('#/settings');
+
+    expect(await screen.findByText(/No watched folders yet/)).toBeTruthy();
+  });
+
+  it('shows why the folders could not be loaded, and recovers on retry', async () => {
+    const listFolders = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('server is down'))
+      .mockResolvedValue([folderSummary()]);
+    render(<App api={fakeApi({ listFolders })} />);
+    goTo('#/settings');
+
+    expect(await screen.findByText(/server is down/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('/models/boats')).toBeTruthy();
+  });
+
+  it('asks before removing a folder, then removes it and reloads the library', async () => {
+    const listFolders = vi.fn().mockResolvedValueOnce([folderSummary()]).mockResolvedValue([]);
+    const api = fakeApi({ listFolders });
+    render(<App api={api} />);
+    goTo('#/settings');
+    await screen.findByText('/models/boats');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove /models/boats' }));
+
+    expect(screen.getByText(/Its 142 models will be removed from Layerloft/)).toBeTruthy();
+    expect(api.removeFolder).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove folder' }));
+
+    expect(await screen.findByText(/142 models removed from Layerloft/)).toBeTruthy();
+    expect(api.removeFolder).toHaveBeenCalledWith(1);
+    expect(screen.queryByText('/models/boats')).toBeNull();
+    expect(vi.mocked(api.listModels).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('keeps the folder when you cancel the removal', async () => {
+    const api = fakeApi({ listFolders: vi.fn().mockResolvedValue([folderSummary()]) });
+    render(<App api={api} />);
+    goTo('#/settings');
+    await screen.findByText('/models/boats');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove /models/boats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(api.removeFolder).not.toHaveBeenCalled();
+    expect(screen.queryByText(/will be removed from Layerloft/)).toBeNull();
+  });
+
+  it('shows why a folder could not be removed', async () => {
+    const api = fakeApi({
+      listFolders: vi.fn().mockResolvedValue([folderSummary()]),
+      removeFolder: vi.fn().mockRejectedValue(new Error('there is no watched folder with this id')),
+    });
+    render(<App api={api} />);
+    goTo('#/settings');
+    await screen.findByText('/models/boats');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove /models/boats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove folder' }));
+
+    expect(await screen.findByText(/Couldn’t remove this folder/)).toBeTruthy();
+    expect(screen.getByText('/models/boats')).toBeTruthy();
+  });
+});
+
+describe('adding a folder', () => {
+  async function openPicker(api: LibraryApi) {
+    render(<App api={api} />);
+    goTo('#/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add folder' }));
+    await screen.findByRole('group', { name: 'Choose a folder' });
+  }
+
+  function pickerAdd() {
+    const picker = screen.getByRole('group', { name: 'Choose a folder' });
+    return within(picker).getByRole('button', { name: 'Add folder' });
+  }
+
+  it('starts in the home folder and lists its sub-folders', async () => {
+    const api = fakeApi();
+    await openPicker(api);
+
+    expect(await screen.findByRole('button', { name: 'models' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Documents' })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Folder path' }) as HTMLInputElement).value).toBe(
+      '/home/robert',
+    );
+    expect(api.browse).toHaveBeenCalledWith();
+  });
+
+  it('opens a sub-folder, goes up, and adds the folder that is shown', async () => {
+    const browse = vi.fn().mockImplementation((path?: string): Promise<BrowseResponse> => {
+      if (path === '/home/robert/models') {
+        return Promise.resolve({ path, parent: '/home/robert', folders: ['boats'] });
+      }
+      return Promise.resolve(home);
+    });
+    const api = fakeApi({ browse });
+    await openPicker(api);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'models' }));
+    expect(await screen.findByRole('button', { name: 'boats' })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Folder path' }) as HTMLInputElement).value).toBe(
+      '/home/robert/models',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Up' }));
+    expect(await screen.findByRole('button', { name: 'Documents' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'models' }));
+    await screen.findByRole('button', { name: 'boats' });
+    fireEvent.click(pickerAdd());
+
+    expect(await screen.findByText(/Folder added/)).toBeTruthy();
+    expect(api.addFolder).toHaveBeenCalledWith('/home/robert/models', true);
+    expect(screen.queryByRole('group', { name: 'Choose a folder' })).toBeNull();
+  });
+
+  it('can leave out subfolders', async () => {
+    const api = fakeApi();
+    await openPicker(api);
+    await screen.findByRole('button', { name: 'models' });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include subfolders' }));
+    fireEvent.click(pickerAdd());
+
+    await screen.findByText(/Folder added/);
+    expect(api.addFolder).toHaveBeenCalledWith('/home/robert', false);
+  });
+
+  it('checks a typed path and says when the folder does not exist', async () => {
+    const browse = vi.fn().mockImplementation((path?: string): Promise<BrowseResponse> => {
+      if (path === '/nope') return Promise.reject(new Error('path is not a folder'));
+      return Promise.resolve(home);
+    });
+    await openPicker(fakeApi({ browse }));
+    await screen.findByRole('button', { name: 'models' });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Folder path' }), {
+      target: { value: '/nope' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+    expect(await screen.findByText(/That folder doesn’t exist or can’t be read/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'models' })).toBeTruthy();
+  });
+
+  it('shows why the server refused to add the folder, and keeps the picker open', async () => {
+    const api = fakeApi({
+      addFolder: vi
+        .fn()
+        .mockRejectedValue(new Error('path is not a folder that the server can read')),
+    });
+    await openPicker(api);
+    await screen.findByRole('button', { name: 'models' });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Folder path' }), {
+      target: { value: '/gone' },
+    });
+    fireEvent.click(pickerAdd());
+
+    expect(await screen.findByText(/Couldn’t add this folder/)).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Choose a folder' })).toBeTruthy();
+  });
+
+  it('closes the picker on cancel without adding anything', async () => {
+    const api = fakeApi();
+    await openPicker(api);
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Choose a folder' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    );
+
+    expect(screen.queryByRole('group', { name: 'Choose a folder' })).toBeNull();
+    expect(api.addFolder).not.toHaveBeenCalled();
   });
 });

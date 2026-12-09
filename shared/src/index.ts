@@ -35,8 +35,32 @@ export interface AddFolderRequest {
   extensions?: string[];
 }
 
+/** A watched folder with how many models Layerloft knows inside it. */
+export interface FolderSummary extends Folder {
+  /** Models inside this folder, present or missing. */
+  modelCount: number;
+  /** How many of those models are currently missing. */
+  missingCount: number;
+}
+
 export interface FoldersResponse {
-  folders: Folder[];
+  folders: FolderSummary[];
+}
+
+/** Response body of `DELETE /api/folders/:id`. */
+export interface RemoveFolderResponse {
+  /** Models that were inside the folder and are now removed from the library. */
+  removedModels: number;
+}
+
+/** Response body of `GET /api/browse`: the sub-folders of one folder on the server. */
+export interface BrowseResponse {
+  /** The folder that was listed, as an absolute path. */
+  path: string;
+  /** The folder above it, or null at the top of the file system. */
+  parent: string | null;
+  /** Names of the sub-folders, sorted. Files are never listed. */
+  folders: string[];
 }
 
 /**

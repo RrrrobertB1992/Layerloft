@@ -2,6 +2,7 @@ import { APP_NAME, type Model, type ScanSummary } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from './api';
 import { EmptyState, type EmptyKind } from './components/EmptyState';
+import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
 import { ModelTable } from './components/ModelTable';
 import { summarizeScan } from './format';
@@ -45,6 +46,12 @@ function storeShowSamples(show: boolean): void {
   }
 }
 
+const SETTINGS_HASH = '#/settings';
+
+function readSettingsRoute(): boolean {
+  return window.location.hash === SETTINGS_HASH;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -59,6 +66,13 @@ export function App({ api }: { api: LibraryApi }) {
   const [scanning, setScanning] = useState(false);
   const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [inSettings, setInSettings] = useState(readSettingsRoute);
+
+  useEffect(() => {
+    const onHashChange = () => setInSettings(readSettingsRoute());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -159,6 +173,15 @@ export function App({ api }: { api: LibraryApi }) {
           <button type="button" onClick={() => void runScan()} disabled={scanning}>
             {scanning ? 'Scanning…' : 'Scan now'}
           </button>
+          {inSettings ? (
+            <a className="button-link" href="#/">
+              Library
+            </a>
+          ) : (
+            <a className="button-link" href={SETTINGS_HASH}>
+              Settings
+            </a>
+          )}
         </div>
       </header>
 
@@ -179,7 +202,7 @@ export function App({ api }: { api: LibraryApi }) {
         </div>
       )}
 
-      {loadError !== null && (
+      {!inSettings && loadError !== null && (
         <div className="notice notice-error" role="alert">
           <p>
             Couldn’t load your models. Make sure the Layerloft server is running, then try again.
@@ -191,13 +214,23 @@ export function App({ api }: { api: LibraryApi }) {
         </div>
       )}
 
-      {models === null && loadError === null && (
+      {!inSettings && models === null && loadError === null && (
         <p className="loading" role="status">
           Loading your library…
         </p>
       )}
 
-      {models !== null && (
+      {inSettings && (
+        <SettingsPage
+          api={api}
+          hasSamples={samples.length > 0}
+          showSamples={showSamples}
+          onShowSamplesChange={chooseShowSamples}
+          onLibraryChanged={() => void refresh()}
+        />
+      )}
+
+      {!inSettings && models !== null && (
         <>
           <div className="toolbar">
             <div className="segmented" role="group" aria-label="Filter models">
@@ -228,22 +261,12 @@ export function App({ api }: { api: LibraryApi }) {
                 List
               </button>
             </div>
-            {samples.length > 0 && models.length > 0 && (
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={showSamples}
-                  onChange={(event) => chooseShowSamples(event.target.checked)}
-                />
-                Show samples
-              </label>
-            )}
           </div>
 
           {onlySamples && (
             <p className="notice notice-info">
-              These are sample models. Add a watched folder and scan, and your own models will
-              appear here instead.
+              These are sample models. Add a watched folder in Settings and scan, and your own
+              models will appear here instead.
             </p>
           )}
 
