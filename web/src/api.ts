@@ -1,14 +1,15 @@
-import type {
-  BrowseResponse,
-  Folder,
-  FolderSummary,
-  FoldersResponse,
-  Model,
-  ModelsResponse,
-  RemoveFolderResponse,
-  SamplesResponse,
-  ScanResponse,
-  ScanSummary,
+import {
+  LIBRARY_CHANGED_EVENT,
+  type BrowseResponse,
+  type Folder,
+  type FolderSummary,
+  type FoldersResponse,
+  type Model,
+  type ModelsResponse,
+  type RemoveFolderResponse,
+  type SamplesResponse,
+  type ScanResponse,
+  type ScanSummary,
 } from '@layerloft/shared';
 
 /**
@@ -29,6 +30,14 @@ export interface LibraryApi {
   removeFolder(id: number): Promise<RemoveFolderResponse>;
   /** The sub-folders of a folder on the server. Starts at the home folder without a path. */
   browse(path?: string): Promise<BrowseResponse>;
+  /** Turns automatic scanning of a folder on or off. */
+  setFolderAutoScan(id: number, autoScan: boolean): Promise<FolderSummary>;
+  /**
+   * Calls `onChange` whenever the library or the watched folders change on the
+   * server, for example after an automatic scan. Returns a function that stops
+   * listening.
+   */
+  subscribe(onChange: () => void): () => void;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -71,6 +80,19 @@ export const httpApi: LibraryApi = {
   },
   async removeFolder(id) {
     return await request<RemoveFolderResponse>(`/api/folders/${id}`, { method: 'DELETE' });
+  },
+  async setFolderAutoScan(id, autoScan) {
+    return await request<FolderSummary>(`/api/folders/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoScan }),
+    });
+  },
+  subscribe(onChange) {
+    // The browser reconnects by itself if the connection drops.
+    const source = new EventSource('/api/events');
+    source.addEventListener(LIBRARY_CHANGED_EVENT, onChange);
+    return () => source.close();
   },
   async browse(path) {
     const query = path === undefined ? '' : `?path=${encodeURIComponent(path)}`;

@@ -16,7 +16,7 @@ Then open http://127.0.0.1:3000. Press Ctrl+C to stop. The first run installs th
 
 Until you add a folder, the library shows a few sample models (see `samples/`) so there is something to look at. Once your own models are scanned, the samples hide. A **Show samples** switch brings them back.
 
-To add a folder of your own models, select **Settings** in the header, then **Add folder**. Browse the server's folders or type a path, choose whether to include subfolders, and add it. Then press **Scan now**. You can remove a folder from the same page: Layerloft stops watching it and removes its models from the library, and your files are not touched. The **Show samples** switch is on that page too.
+To add a folder of your own models, select **Settings** in the header, then **Add folder**. Browse the server's folders or type a path, choose whether to include subfolders, and add it. Each folder has an **Auto-scan** switch, on by default. While it is on, Layerloft watches the folder and updates the library a couple of seconds after files are added, changed, moved, renamed, or deleted, and the page updates by itself. While it is off, the folder only updates when you press **Scan now**, which always scans every folder. You can remove a folder from the same page: Layerloft stops watching it and removes its models from the library, and your files are not touched. The **Show samples** switch is on that page too.
 
 ## Goals
 
@@ -65,6 +65,7 @@ The server listens on `127.0.0.1` only by default. These environment variables c
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
 
 - **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default). Symbolic links are skipped.
+- **Auto-scan** uses the file system's own change notices. Network drives (SMB, NFS, a NAS share) often send none, so for those turn Auto-scan off and use **Scan now**. If a folder can't be watched, Settings says why. When the server starts, folders with Auto-scan on are scanned once to catch up.
 - Each file is identified by a SHA-256 hash of its content. Files whose size and modification time did not change are not read again on later scans.
 - **Moved files** are recognized by their hash, so a model keeps its identity (and later its tags and notes) when you reorganize your folders.
 - **Missing files** are kept and marked `missing`, not deleted. If the same file shows up again, even at another path in a watched folder, the model is restored.
@@ -77,7 +78,9 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 | `GET /api/folders`               | List the watched folders, with model counts                        |
 | `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }` |
 | `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library      |
+| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                   |
 | `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)   |
+| `GET /api/events`                | Server-sent events: `library-changed` when the library changes     |
 | `POST /api/scan`                 | Scan the watched folders and return a summary of what changed      |
 | `GET /api/models?status=missing` | List models, optionally only `present` or `missing` ones           |
 | `GET /api/samples`               | List the sample models that ship with Layerloft                    |

@@ -1,4 +1,4 @@
-import type { FolderSummary } from '@layerloft/shared';
+import type { Folder, FolderSummary } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
 import { FolderPicker } from './FolderPicker';
@@ -20,12 +20,26 @@ function describeFolder(folder: FolderSummary): string {
   return parts.join(' · ');
 }
 
+function describeWatching(folder: FolderSummary): { text: string; kind: 'on' | 'off' | 'error' } {
+  if (!folder.autoScan) {
+    return { text: 'Updates when you select Scan now', kind: 'off' };
+  }
+  if (folder.watching) {
+    return { text: 'Watching for changes', kind: 'on' };
+  }
+  if (folder.watchError !== null) {
+    return { text: `Can’t watch this folder. ${folder.watchError}`, kind: 'error' };
+  }
+  return { text: 'Auto-scan is on', kind: 'on' };
+}
+
 export function SettingsPage({
   api,
   hasSamples,
   showSamples,
   onShowSamplesChange,
   onLibraryChanged,
+  changeCount,
 }: {
   api: LibraryApi;
   /** Whether Layerloft has sample models to show. */
@@ -34,6 +48,8 @@ export function SettingsPage({
   onShowSamplesChange: (show: boolean) => void;
   /** Called after a folder is added or removed, so the library can reload. */
   onLibraryChanged: () => void;
+  /** Goes up whenever the server says something changed, so the list reloads. */
+  changeCount: number;
 }) {
   const [folders, setFolders] = useState<FolderSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -67,13 +83,27 @@ export function SettingsPage({
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, changeCount]);
 
-  async function folderAdded() {
+  async function folderAdded(folder: Folder) {
     setPicking(false);
-    setNote('Folder added. Select Scan now to find its models.');
+    setNote(
+      folder.autoScan
+        ? 'Folder added. Its models will appear in a moment.'
+        : 'Folder added. Select Scan now to find its models.',
+    );
     await load();
     onLibraryChanged();
+  }
+
+  async function changeAutoScan(folder: FolderSummary, autoScan: boolean) {
+    setRemoveError(null);
+    try {
+      await api.setFolderAutoScan(folder.id, autoScan);
+      await load();
+    } catch (error) {
+      setRemoveError(`Couldn’t change auto-scan for this folder. ${errorMessage(error)}`);
+    }
   }
 
   async function remove(folder: FolderSummary) {
@@ -131,6 +161,9 @@ export function SettingsPage({
               <div className="folder-info">
                 <p className="folder-path">{folder.path}</p>
                 <p className="folder-meta">{describeFolder(folder)}</p>
+                <p className={`folder-status folder-status-${describeWatching(folder).kind}`}>
+                  {describeWatching(folder).text}
+                </p>
                 {confirmingId === folder.id && (
                   <p className="folder-confirm" role="alert">
                     Remove this folder? Its {plural(folder.modelCount, 'model')} will be removed
@@ -138,6 +171,15 @@ export function SettingsPage({
                   </p>
                 )}
               </div>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={folder.autoScan}
+                  onChange={(event) => void changeAutoScan(folder, event.target.checked)}
+                  aria-label={`Auto-scan ${folder.path}`}
+                />
+                Auto-scan
+              </label>
               {confirmingId === folder.id ? (
                 <div className="folder-actions">
                   <button type="button" onClick={() => setConfirmingId(null)}>
@@ -180,7 +222,7 @@ export function SettingsPage({
       {picking && (
         <FolderPicker
           api={api}
-          onAdded={() => void folderAdded()}
+          onAdded={(folder) => void folderAdded(folder)}
           onCancel={() => setPicking(false)}
         />
       )}

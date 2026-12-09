@@ -140,6 +140,45 @@ describe('POST /api/scan and GET /api/models', () => {
   });
 });
 
+describe('auto-scan setting', () => {
+  it('is on for a new folder unless it is turned off', async () => {
+    expect((await addFolder({ path: root })).json<Folder>().autoScan).toBe(true);
+    const second = path.join(root, 'second');
+    mkdirSync(second);
+    expect((await addFolder({ path: second, autoScan: false })).json<Folder>().autoScan).toBe(
+      false,
+    );
+  });
+
+  it('can be changed with PATCH', async () => {
+    const folder = (await addFolder({ path: root })).json<Folder>();
+
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/folders/${folder.id}`,
+      payload: { autoScan: false },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json<Folder>()).toMatchObject({ id: folder.id, autoScan: false });
+    const folders = await app.inject({ method: 'GET', url: '/api/folders' });
+    expect(folders.json<{ folders: Folder[] }>().folders[0]?.autoScan).toBe(false);
+  });
+
+  it('answers 404 for an unknown folder and 400 for a bad request', async () => {
+    const folder = (await addFolder({ path: root })).json<Folder>();
+
+    const patch = (url: string, payload: object) => app.inject({ method: 'PATCH', url, payload });
+
+    expect((await patch('/api/folders/99', { autoScan: true })).statusCode).toBe(404);
+    expect((await patch(`/api/folders/${folder.id}`, {})).statusCode).toBe(400);
+    expect((await patch(`/api/folders/${folder.id}`, { autoScan: 'yes' })).statusCode).toBe(400);
+    expect((await patch(`/api/folders/${folder.id}`, { autoScan: true, x: 1 })).statusCode).toBe(
+      400,
+    );
+  });
+});
+
 describe('GET /api/folders counts', () => {
   it('counts the models in each folder and how many are missing', async () => {
     writeFileSync(path.join(root, 'a.stl'), 'a');

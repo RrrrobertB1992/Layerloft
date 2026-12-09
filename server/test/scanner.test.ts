@@ -48,6 +48,7 @@ function watch(relativePath = '.', recursive = true): void {
       path: path.resolve(root, relativePath),
       recursive,
       extensions: [...DEFAULT_MODEL_EXTENSIONS],
+      autoScan: false,
     },
     new Date(),
   );

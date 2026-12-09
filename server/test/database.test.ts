@@ -63,3 +63,21 @@ describe('openDatabase', () => {
     expect(() => openDatabase(file)).toThrow('newer version of Layerloft');
   });
 });
+
+describe('migration 2 (auto-scan)', () => {
+  it('turns auto-scan off for folders that already existed', () => {
+    const db = new Database(':memory:');
+    db.exec(migrations[0] as string);
+    db.pragma('user_version = 1');
+    db.prepare(
+      `INSERT INTO folders (path, recursive, extensions, created_at)
+       VALUES ('/models', 1, '.stl', '2026-12-01T00:00:00.000Z')`,
+    ).run();
+
+    migrate(db);
+
+    expect(db.prepare('SELECT auto_scan FROM folders').get()).toEqual({ auto_scan: 0 });
+    expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
+    db.close();
+  });
+});

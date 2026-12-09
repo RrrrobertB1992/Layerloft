@@ -7,6 +7,7 @@ interface FolderRow {
   path: string;
   recursive: number;
   extensions: string;
+  auto_scan: number;
   created_at: string;
 }
 
@@ -30,6 +31,7 @@ function toFolder(row: FolderRow): Folder {
     path: row.path,
     recursive: row.recursive === 1,
     extensions: row.extensions.split(','),
+    autoScan: row.auto_scan === 1,
     createdAt: row.created_at,
   };
 }
@@ -64,7 +66,7 @@ export function folderCovers(folder: Folder, filePath: string): boolean {
   return folder.recursive || path.dirname(relative) === '.';
 }
 
-export function listFolderSummaries(db: Db): FolderSummary[] {
+export function listFolderSummaries(db: Db): Omit<FolderSummary, 'watching' | 'watchError'>[] {
   const folders = listFolders(db);
   const models = listModels(db);
   return folders.map((folder) => {
@@ -110,16 +112,31 @@ export function removeFolder(db: Db, id: number): { removedModels: number } | nu
 
 export function addFolder(
   db: Db,
-  folder: { path: string; recursive: boolean; extensions: string[] },
+  folder: { path: string; recursive: boolean; extensions: string[]; autoScan: boolean },
   now: Date,
 ): Folder {
   const result = db
-    .prepare('INSERT INTO folders (path, recursive, extensions, created_at) VALUES (?, ?, ?, ?)')
-    .run(folder.path, folder.recursive ? 1 : 0, folder.extensions.join(','), now.toISOString());
+    .prepare(
+      'INSERT INTO folders (path, recursive, extensions, auto_scan, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(
+      folder.path,
+      folder.recursive ? 1 : 0,
+      folder.extensions.join(','),
+      folder.autoScan ? 1 : 0,
+      now.toISOString(),
+    );
   const row = db
     .prepare('SELECT * FROM folders WHERE id = ?')
     .get(result.lastInsertRowid) as FolderRow;
   return toFolder(row);
+}
+
+/** Turns automatic scanning of a folder on or off. Returns null if there is no such folder. */
+export function setFolderAutoScan(db: Db, id: number, autoScan: boolean): Folder | null {
+  db.prepare('UPDATE folders SET auto_scan = ? WHERE id = ?').run(autoScan ? 1 : 0, id);
+  const row = db.prepare('SELECT * FROM folders WHERE id = ?').get(id) as FolderRow | undefined;
+  return row === undefined ? null : toFolder(row);
 }
 
 export function listModels(db: Db, status?: ModelStatus): Model[] {

@@ -25,6 +25,12 @@ export interface Folder {
   recursive: boolean;
   /** Lowercase file extensions with a leading dot, for example `.stl`. */
   extensions: string[];
+  /**
+   * When on, Layerloft watches the folder and scans it soon after files are
+   * added, changed, moved, renamed or deleted. When off, the folder is only
+   * scanned when someone starts a scan.
+   */
+  autoScan: boolean;
   createdAt: string;
 }
 
@@ -33,6 +39,13 @@ export interface AddFolderRequest {
   path: string;
   recursive?: boolean;
   extensions?: string[];
+  /** Defaults to true. */
+  autoScan?: boolean;
+}
+
+/** Request body of `PATCH /api/folders/:id`. */
+export interface UpdateFolderRequest {
+  autoScan: boolean;
 }
 
 /** A watched folder with how many models Layerloft knows inside it. */
@@ -41,6 +54,10 @@ export interface FolderSummary extends Folder {
   modelCount: number;
   /** How many of those models are currently missing. */
   missingCount: number;
+  /** True while Layerloft is watching this folder for changes. */
+  watching: boolean;
+  /** Why auto-scan is on but the folder could not be watched, if that is so. */
+  watchError: string | null;
 }
 
 export interface FoldersResponse {
@@ -127,3 +144,9 @@ export interface ScanSummary {
 export interface ScanResponse {
   summary: ScanSummary;
 }
+
+/**
+ * Sent on the `GET /api/events` stream as the `library-changed` event when
+ * models or watched folders changed, for example after an automatic scan.
+ */
+export const LIBRARY_CHANGED_EVENT = 'library-changed';

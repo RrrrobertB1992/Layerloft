@@ -532,3 +532,17 @@ input[type='text'] {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+.folder-info .folder-status {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.folder-info .folder-status-error {
+  color: var(--error-text);
+}
+
+.folder-row .switch {
+  flex-shrink: 0;
+}
