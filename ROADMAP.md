@@ -48,9 +48,9 @@ The rest can be done in any order.
 ## 3. Models and files
 
 - [ ] **Multi-part models (owner).** One model entry can have several files, for example a puzzle that comes as one zip with six pieces.
-  - [~] Database layout: a model has one or more files. Do this before tags exist, because tags attach to models. Every model still has exactly one file, and the API now lists them in `files`.
-  - [~] Scanner: a zip in a watched folder becomes one model. The zip is read in place, never extracted. It is hashed as a whole, and the model files inside are listed from its index (`parts`). The same file in two zips is two models, on purpose.
-  - [ ] Detail page lists every piece, with its own size and type.
+  - [x] Database layout: a model has one or more files. Do this before tags exist, because tags attach to models. Every model still has exactly one file, and the API now lists them in `files`.
+  - [x] Scanner: a zip in a watched folder becomes one model. The zip is read in place, never extracted. It is hashed as a whole, and the model files inside are listed from its index (`parts`). The same file in two zips is two models, on purpose.
+  - [~] Detail page lists every piece, with its own size and type. The files of a model are listed, and the model files inside a zip are indented under it.
   - [ ] Viewer shows the pieces, one at a time or together (see area 8).
   - [ ] Decision: should a folder of loose files ever count as one model? Today each file is its own model.
 - [ ] **Read project info inside a 3MF (owner).** Read the data inside a 3MF when it has it.
@@ -100,7 +100,7 @@ The rest can be done in any order.
 - [x] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch
 - [ ] Sort: name, date added, size, type, folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
-- [ ] Model detail page
+- [~] Model detail page. The basics: name, status, folder, dates, and the list of files. Opened from the name on a card or in the list. Tags, notes, editing, and the viewer come later.
 - [ ] Bulk select and bulk actions
 - [ ] Favorites (idea)
 - [ ] Print status: to print, printed, failed (idea)
