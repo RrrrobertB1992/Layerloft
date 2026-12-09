@@ -76,7 +76,7 @@ The rest can be done in any order.
 
 - [x] Add a watched folder through the API
 - [~] **Settings page with watched folders** (this PR)
-  - [x] Server: remove a watched folder. Models from it are marked missing, nothing is deleted from disk.
+  - [x] Server: remove a watched folder. Its models are removed from the library, nothing is deleted from disk.
   - [x] Server: folder-browser endpoint, so the screen can pick a folder on the server
   - [x] UI: Settings page, opened from the header, with the "Show samples" switch moved onto it
   - [x] UI: list, add (with a check that the folder exists), and remove folders

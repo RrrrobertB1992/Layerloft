@@ -241,31 +241,18 @@ describe('scanLibrary: moved, missing, and restored files', () => {
     });
   });
 
-  it('keeps tracking a model that was added by hand and is not in a watched folder', async () => {
-    // A model that is not inside any watched folder (one that was added by
-    // hand) must stay present as long as its file exists.
+  it('keeps tracking a model whose watched folder was removed from the settings', async () => {
+    // A model that is not inside any watched folder (for example one that was
+    // added by hand) must stay present as long as its file exists.
     makeFile('a.stl', 'a');
     watch();
     await scanLibrary(db);
-    db.prepare("UPDATE models SET source = 'manual'").run();
     db.prepare('DELETE FROM folders').run();
 
     const summary = await scanLibrary(db);
 
     expect(summary).toMatchObject({ unchanged: 1, markedMissing: 0 });
     expect(listModels(db)[0]?.status).toBe('present');
-  });
-
-  it('marks a scanned model missing once its folder is no longer watched', async () => {
-    makeFile('a.stl', 'a');
-    watch();
-    await scanLibrary(db);
-    db.prepare('DELETE FROM folders').run();
-
-    const summary = await scanLibrary(db);
-
-    expect(summary).toMatchObject({ unchanged: 0, markedMissing: 1 });
-    expect(listModels(db)[0]?.status).toBe('missing');
   });
 
   it('tracks identical copies separately and marks only the deleted one', async () => {

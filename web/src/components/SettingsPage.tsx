@@ -79,9 +79,11 @@ export function SettingsPage({
   async function remove(folder: FolderSummary) {
     setRemoveError(null);
     try {
-      await api.removeFolder(folder.id);
+      const { removedModels } = await api.removeFolder(folder.id);
       setConfirmingId(null);
-      setNote('Folder removed. Its models now show as missing. No files were deleted.');
+      setNote(
+        `Folder removed. ${plural(removedModels, 'model')} removed from Layerloft. No files were deleted.`,
+      );
       await load();
       onLibraryChanged();
     } catch (error) {
@@ -131,8 +133,8 @@ export function SettingsPage({
                 <p className="folder-meta">{describeFolder(folder)}</p>
                 {confirmingId === folder.id && (
                   <p className="folder-confirm" role="alert">
-                    Remove this folder? Its models will show as missing. Your files stay where they
-                    are.
+                    Remove this folder? Its {plural(folder.modelCount, 'model')} will be removed
+                    from Layerloft’s library. Your files stay where they are.
                   </p>
                 )}
               </div>

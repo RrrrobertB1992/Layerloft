@@ -75,7 +75,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     scan: vi.fn().mockResolvedValue(noChanges),
     listFolders: vi.fn().mockResolvedValue([]),
     addFolder: vi.fn().mockResolvedValue(plainFolder),
-    removeFolder: vi.fn().mockResolvedValue({ markedMissing: 0 }),
+    removeFolder: vi.fn().mockResolvedValue({ removedModels: 142 }),
     browse: vi.fn().mockResolvedValue(home),
     ...overrides,
   };
@@ -392,12 +392,12 @@ describe('settings page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove /models/boats' }));
 
-    expect(screen.getByText(/Its models will show as missing/)).toBeTruthy();
+    expect(screen.getByText(/Its 142 models will be removed from Layerloft/)).toBeTruthy();
     expect(api.removeFolder).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove folder' }));
 
-    expect(await screen.findByText(/Folder removed/)).toBeTruthy();
+    expect(await screen.findByText(/142 models removed from Layerloft/)).toBeTruthy();
     expect(api.removeFolder).toHaveBeenCalledWith(1);
     expect(screen.queryByText('/models/boats')).toBeNull();
     expect(vi.mocked(api.listModels).mock.calls.length).toBeGreaterThan(1);
@@ -413,7 +413,7 @@ describe('settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(api.removeFolder).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Its models will show as missing/)).toBeNull();
+    expect(screen.queryByText(/will be removed from Layerloft/)).toBeNull();
   });
 
   it('shows why a folder could not be removed', async () => {

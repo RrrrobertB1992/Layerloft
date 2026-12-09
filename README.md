@@ -16,7 +16,7 @@ Then open http://127.0.0.1:3000. Press Ctrl+C to stop. The first run installs th
 
 Until you add a folder, the library shows a few sample models (see `samples/`) so there is something to look at. Once your own models are scanned, the samples hide. A **Show samples** switch brings them back.
 
-To add a folder of your own models, select **Settings** in the header, then **Add folder**. Browse the server's folders or type a path, choose whether to include subfolders, and add it. Then press **Scan now**. You can remove a folder from the same page: its models then show as missing, and your files are not touched. The **Show samples** switch is on that page too.
+To add a folder of your own models, select **Settings** in the header, then **Add folder**. Browse the server's folders or type a path, choose whether to include subfolders, and add it. Then press **Scan now**. You can remove a folder from the same page: Layerloft stops watching it and removes its models from the library, and your files are not touched. The **Show samples** switch is on that page too.
 
 ## Goals
 
@@ -76,7 +76,7 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 | `GET /api/health`                | Is the server running                                              |
 | `GET /api/folders`               | List the watched folders, with model counts                        |
 | `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }` |
-| `DELETE /api/folders/:id`        | Stop watching a folder. Its models are marked missing              |
+| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library      |
 | `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)   |
 | `POST /api/scan`                 | Scan the watched folders and return a summary of what changed      |
 | `GET /api/models?status=missing` | List models, optionally only `present` or `missing` ones           |

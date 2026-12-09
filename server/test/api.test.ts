@@ -160,7 +160,7 @@ describe('GET /api/folders counts', () => {
 });
 
 describe('DELETE /api/folders/:id', () => {
-  it('removes the folder, marks its models missing, and leaves the files alone', async () => {
+  it('removes the folder and its models from the library, and leaves the files alone', async () => {
     const file = path.join(root, 'a.stl');
     writeFileSync(file, 'a');
     const folder = (await addFolder({ path: root })).json<Folder>();
@@ -172,15 +172,30 @@ describe('DELETE /api/folders/:id', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ markedMissing: 1 });
+    expect(response.json()).toEqual({ removedModels: 1 });
     expect(existsSync(file)).toBe(true);
     const folders = await app.inject({ method: 'GET', url: '/api/folders' });
     expect(folders.json<{ folders: Folder[] }>().folders).toEqual([]);
     const models = await app.inject({ method: 'GET', url: '/api/models' });
-    expect(models.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['missing']);
+    expect(models.json<ModelsResponse>().models).toEqual([]);
   });
 
-  it('keeps the models missing on the next scan, and restores them when the folder returns', async () => {
+  it('also removes models that were already missing', async () => {
+    const file = path.join(root, 'a.stl');
+    writeFileSync(file, 'a');
+    const folder = (await addFolder({ path: root })).json<Folder>();
+    await app.inject({ method: 'POST', url: '/api/scan' });
+    unlinkSync(file);
+    await app.inject({ method: 'POST', url: '/api/scan' });
+
+    const response = await app.inject({ method: 'DELETE', url: `/api/folders/${folder.id}` });
+
+    expect(response.json()).toEqual({ removedModels: 1 });
+    const models = await app.inject({ method: 'GET', url: '/api/models' });
+    expect(models.json<ModelsResponse>().models).toEqual([]);
+  });
+
+  it('adds the models again as new ones when the folder is added back', async () => {
     writeFileSync(path.join(root, 'a.stl'), 'a');
     const folder = (await addFolder({ path: root })).json<Folder>();
     await app.inject({ method: 'POST', url: '/api/scan' });
@@ -188,19 +203,18 @@ describe('DELETE /api/folders/:id', () => {
 
     await app.inject({ method: 'POST', url: '/api/scan' });
     const afterScan = await app.inject({ method: 'GET', url: '/api/models' });
-    expect(afterScan.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['missing']);
+    expect(afterScan.json<ModelsResponse>().models).toEqual([]);
 
     await addFolder({ path: root });
     const rescan = await app.inject({ method: 'POST', url: '/api/scan' });
-    expect(rescan.json<ScanResponse>().summary.restored).toBe(1);
-    const afterRestore = await app.inject({ method: 'GET', url: '/api/models' });
-    expect(afterRestore.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['present']);
+    expect(rescan.json<ScanResponse>().summary).toMatchObject({ added: 1, restored: 0 });
   });
 
   it('keeps models that are also inside another watched folder', async () => {
     const inner = path.join(root, 'inner');
     mkdirSync(inner);
     writeFileSync(path.join(inner, 'a.stl'), 'a');
+    writeFileSync(path.join(root, 'b.stl'), 'b');
     const outer = (await addFolder({ path: root })).json<Folder>();
     await addFolder({ path: inner });
     await app.inject({ method: 'POST', url: '/api/scan' });
@@ -210,10 +224,9 @@ describe('DELETE /api/folders/:id', () => {
       url: `/api/folders/${outer.id}`,
     });
 
-    expect(response.json()).toEqual({ markedMissing: 0 });
-    await app.inject({ method: 'POST', url: '/api/scan' });
+    expect(response.json()).toEqual({ removedModels: 1 });
     const models = await app.inject({ method: 'GET', url: '/api/models' });
-    expect(models.json<ModelsResponse>().models.map((m) => m.status)).toEqual(['present']);
+    expect(models.json<ModelsResponse>().models.map((m) => m.name)).toEqual(['a.stl']);
   });
 
   it('answers 404 for an unknown folder and 400 for a bad id', async () => {

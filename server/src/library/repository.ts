@@ -78,11 +78,12 @@ export function listFolderSummaries(db: Db): FolderSummary[] {
 }
 
 /**
- * Removes a watched folder. Models that were found by scanning it and are not
- * inside any other watched folder are marked missing. No model file is touched.
+ * Removes a watched folder, and removes from the library the models that were
+ * found by scanning it, unless another watched folder also covers them. This
+ * only changes Layerloft's own database. No model file is touched.
  * Returns null if there is no such folder.
  */
-export function removeFolder(db: Db, id: number, now: Date): { markedMissing: number } | null {
+export function removeFolder(db: Db, id: number): { removedModels: number } | null {
   return db.transaction(() => {
     const folders = listFolders(db);
     const removed = folders.find((folder) => folder.id === id);
@@ -92,18 +93,18 @@ export function removeFolder(db: Db, id: number, now: Date): { markedMissing: nu
     db.prepare('DELETE FROM folders WHERE id = ?').run(id);
     const remaining = folders.filter((folder) => folder.id !== id);
 
-    let markedMissing = 0;
-    for (const model of listModels(db, 'present')) {
+    let removedModels = 0;
+    for (const model of listModels(db)) {
       if (
         model.source === 'scan' &&
         folderCovers(removed, model.path) &&
         !remaining.some((folder) => folderCovers(folder, model.path))
       ) {
-        markMissing(db, model.id, now);
-        markedMissing++;
+        db.prepare('DELETE FROM models WHERE id = ?').run(model.id);
+        removedModels++;
       }
     }
-    return { markedMissing };
+    return { removedModels };
   })();
 }
 

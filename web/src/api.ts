@@ -25,7 +25,7 @@ export interface LibraryApi {
   listFolders(): Promise<FolderSummary[]>;
   /** Starts watching a folder on the server. Rejects if it does not exist. */
   addFolder(path: string, recursive: boolean): Promise<Folder>;
-  /** Stops watching a folder. Its models are marked missing, and no file is touched. */
+  /** Stops watching a folder and removes its models from the library. No file is touched. */
   removeFolder(id: number): Promise<RemoveFolderResponse>;
   /** The sub-folders of a folder on the server. Starts at the home folder without a path. */
   browse(path?: string): Promise<BrowseResponse>;

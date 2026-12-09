@@ -49,8 +49,8 @@ export interface FoldersResponse {
 
 /** Response body of `DELETE /api/folders/:id`. */
 export interface RemoveFolderResponse {
-  /** Models that were inside the folder and are now marked missing. */
-  markedMissing: number;
+  /** Models that were inside the folder and are now removed from the library. */
+  removedModels: number;
 }
 
 /** Response body of `GET /api/browse`: the sub-folders of one folder on the server. */

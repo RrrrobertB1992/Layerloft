@@ -131,7 +131,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       },
     },
     async (request, reply): Promise<RemoveFolderResponse | void> => {
-      const result = removeFolder(db, request.params.id, new Date());
+      const result = removeFolder(db, request.params.id);
       if (result === null) {
         return reply.code(404).send({ error: 'there is no watched folder with this id' });
       }
