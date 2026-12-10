@@ -263,7 +263,10 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
       )}
 
       {route.page === 'model' && models !== null && (
-        <ModelPage model={[...models, ...samples].find((candidate) => candidate.id === route.id)} />
+        <ModelPage
+          model={[...models, ...samples].find((candidate) => candidate.id === route.id)}
+          fileUrl={api.fileUrl}
+        />
       )}
 
       {route.page === 'library' && models !== null && (

@@ -105,6 +105,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     browse: vi.fn().mockResolvedValue(home),
     setFolderAutoScan: vi.fn().mockResolvedValue(folderSummary()),
     subscribe: vi.fn().mockReturnValue(() => undefined),
+    fileUrl: (file) => `/files/${file.id}`,
     ...overrides,
   };
 }

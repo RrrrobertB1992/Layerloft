@@ -40,5 +40,7 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     browse: unavailable,
     setFolderAutoScan: unavailable,
     subscribe: () => () => undefined,
+    // The sample files are copied next to the page, and their paths are relative to it.
+    fileUrl: (file) => file.path,
   };
 }

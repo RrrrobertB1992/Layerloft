@@ -2,6 +2,7 @@ import type { Folder, FolderSummary } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
 import { FolderPicker } from './FolderPicker';
+import { PreviewSettings } from './PreviewSettings';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -244,6 +245,8 @@ export function SettingsPage({
           </p>
         </>
       )}
+
+      <PreviewSettings />
     </section>
   );
 }

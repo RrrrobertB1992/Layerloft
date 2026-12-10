@@ -1,3 +1,5 @@
+import { PreviewSettings } from './PreviewSettings';
+
 /** The strip at the top of every page of the demo. */
 export function DemoBanner() {
   return (
@@ -32,6 +34,8 @@ export function DemoSettings() {
         Watched folders aren’t available in the demo. A web page can’t read the folders on your
         computer. Run Layerloft yourself to use your own models.
       </p>
+
+      <PreviewSettings />
     </section>
   );
 }

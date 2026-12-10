@@ -2,6 +2,7 @@ import {
   LIBRARY_CHANGED_EVENT,
   type BrowseResponse,
   type Folder,
+  type ModelFile,
   type FolderSummary,
   type FoldersResponse,
   type Model,
@@ -38,6 +39,8 @@ export interface LibraryApi {
    * listening.
    */
   subscribe(onChange: () => void): () => void;
+  /** Where the bytes of a model file can be loaded from, for the 3D preview. */
+  fileUrl(file: ModelFile): string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -93,6 +96,9 @@ export const httpApi: LibraryApi = {
     const source = new EventSource('/api/events');
     source.addEventListener(LIBRARY_CHANGED_EVENT, onChange);
     return () => source.close();
+  },
+  fileUrl(file) {
+    return `/api/files/${file.id}/content`;
   },
   async browse(path) {
     const query = path === undefined ? '' : `?path=${encodeURIComponent(path)}`;

@@ -62,7 +62,7 @@ The server listens on `127.0.0.1` only by default. These environment variables c
 
 ## Static demo
 
-`npm run build:demo` builds a read-only demo of the UI into `web/dist-demo`. It has no server behind it, saves nothing, and sends nothing anywhere. It shows the sample models, with a banner that says it is a demo, and it has no Scan now button or watched folders, because a web page can't read the folders on your computer.
+`npm run build:demo` builds a read-only demo of the UI into `web/dist-demo`. It has no server behind it and sends nothing anywhere. The only thing it saves is your 3D preview settings, in your own browser. It shows the sample models, with a banner that says it is a demo, and it has no Scan now button or watched folders, because a web page can't read the folders on your computer.
 
 The demo's paths are relative, so it works from any folder of a static web host. The sample list is written at build time by the real sample code, so it shows what Layerloft finds in each sample, for example the model files inside the zip. The sample files are copied into the demo too.
 
@@ -102,18 +102,19 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 
 ## API (early, will change)
 
-| Endpoint                         | What it does                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------ |
-| `GET /api/health`                | Is the server running                                                          |
-| `GET /api/folders`               | List the watched folders, with model counts                                    |
-| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`             |
-| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library                  |
-| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                               |
-| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)               |
-| `GET /api/events`                | Server-sent events: `library-changed` when the library changes                 |
-| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                  |
-| `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing` |
-| `GET /api/samples`               | List the sample models that ship with Layerloft                                |
+| Endpoint                         | What it does                                                                                                                      |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                | Is the server running                                                                                                             |
+| `GET /api/folders`               | List the watched folders, with model counts                                                                                       |
+| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                |
+| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library                                                                     |
+| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                  |
+| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)                                                                  |
+| `GET /api/events`                | Server-sent events: `library-changed` when the library changes                                                                    |
+| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                                                                     |
+| `GET /api/files/:id/content`     | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids) |
+| `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing`                                                    |
+| `GET /api/samples`               | List the sample models that ship with Layerloft                                                                                   |
 
 The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 
