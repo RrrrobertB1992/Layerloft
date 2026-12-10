@@ -137,6 +137,7 @@ The rest can be done in any order.
   - [x] Render the others. The server draws STL, OBJ, and 3MF (with the colors of the file, and the filament colors of OrcaSlicer and Bambu Studio, painted ones too) after each scan, in the background, and a zip as all its pieces on a plate. Models over 50 MB keep the cube.
   - [x] A thumbnail for each piece of a zip, shown in front of the piece in the file list of the model page (up to 50 pieces per zip). A 3MF piece uses its own preview picture, and a zip that holds only one 3MF uses that picture too. A piece over the size limit keeps the cube.
   - [ ] Add a setting to scale detailed thumbnails (owner), for example a slider that changes the size of the thumbnails. They are drawn at 512 × 512 pixels, so they stay sharp when scaled up.
+  - [ ] Optional smooth shading for drawn thumbnails. They are shaded flat, one color per triangle, so they look slightly grainier than the pictures slicers make.
   - [ ] Setting for the biggest model that gets a thumbnail (owner). It is 50 MB for now and can't be changed.
   - [ ] Use an image inside a zip as the thumbnail (owner). The zip-reading step that pulls one entry out now exists (`openZipModelEntry`). The scanner still has to record which entries are images.
   - [x] Cache thumbnails outside the model folders (`thumbnails` in the data folder, named by file hash)

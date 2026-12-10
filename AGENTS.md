@@ -40,7 +40,6 @@ The tech stack has not been chosen yet. Do not introduce a framework, language o
 ## Scope and honesty
 
 - Keep `ROADMAP.md` up to date. When a PR finishes, adds or changes a planned item, update just that item in the same PR. If that would conflict with another open PR, update the roadmap in a small follow-up PR instead.
-- If the owner says they want to add something in the future and it is not in `ROADMAP.md` yet, add it to the roadmap where it belongs, in the PR you are currently working on. Use the owner's own words for the item. Say in the PR description which roadmap lines were added.
 - Do only what the task asks. Do not refactor unrelated code, rename things or add features on the side. List anything extra you noticed in the PR as a suggestion.
 - If a requirement is ambiguous, ask before building.
 - Report failures and untested parts plainly. Never claim something works unless you ran it.
