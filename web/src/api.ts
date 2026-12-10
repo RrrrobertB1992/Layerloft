@@ -3,6 +3,7 @@ import {
   type BrowseResponse,
   type Folder,
   type ModelFile,
+  type ModelPart,
   type FolderSummary,
   type FoldersResponse,
   type Model,
@@ -41,6 +42,8 @@ export interface LibraryApi {
   subscribe(onChange: () => void): () => void;
   /** Where the bytes of a model file can be loaded from, for the 3D preview. */
   fileUrl(file: ModelFile): string;
+  /** Where the bytes of one model file inside a zip can be loaded from. */
+  partUrl(file: ModelFile, part: ModelPart): string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -99,6 +102,9 @@ export const httpApi: LibraryApi = {
   },
   fileUrl(file) {
     return `/api/files/${file.id}/content`;
+  },
+  partUrl(_file, part) {
+    return `/api/parts/${part.id}/content`;
   },
   async browse(path) {
     const query = path === undefined ? '' : `?path=${encodeURIComponent(path)}`;

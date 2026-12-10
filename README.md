@@ -113,6 +113,7 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 | `GET /api/events`                | Server-sent events: `library-changed` when the library changes                                                                    |
 | `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                                                                     |
 | `GET /api/files/:id/content`     | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids) |
+| `GET /api/parts/:id/content`     | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most  |
 | `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing`                                                    |
 | `GET /api/samples`               | List the sample models that ship with Layerloft                                                                                   |
 

@@ -266,6 +266,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
         <ModelPage
           model={[...models, ...samples].find((candidate) => candidate.id === route.id)}
           fileUrl={api.fileUrl}
+          partUrl={api.partUrl}
         />
       )}
 

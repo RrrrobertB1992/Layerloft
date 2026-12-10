@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import path from 'node:path';
 import { DEFAULT_MODEL_EXTENSIONS, type ModelPartInfo } from '@layerloft/shared';
 import yauzl from 'yauzl';
@@ -53,6 +54,96 @@ export function listZipModels(zipPath: string): Promise<ModelPartInfo[]> {
           parts.set(entry.fileName, { name: entry.fileName, size: entry.uncompressedSize });
         }
         zipfile.readEntry();
+      });
+      zipfile.readEntry();
+    });
+  });
+}
+
+/** One piece in a zip is refused above this size, whatever the viewer allows. */
+export const MAX_PART_BYTES = 200 * 1024 * 1024;
+
+/** Why a piece of a zip could not be opened. */
+export class ZipEntryError extends Error {
+  constructor(
+    readonly reason: 'missing' | 'too-big' | 'unsupported',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface ZipEntryStream {
+  /** The unpacked bytes of the entry. */
+  stream: Readable;
+  /** The size of the entry, as the zip says. The stream errors if the real size differs. */
+  size: number;
+}
+
+/**
+ * Opens one model file inside a zip and streams it unpacked. Nothing is
+ * written to disk, only that one entry is unpacked, and the zip is never
+ * modified. The entry is found by its exact name, so only a name that
+ * `listZipModels` can return is served. Rejects with a `ZipEntryError` when the
+ * entry is gone, too big, encrypted, or packed in a way that is not supported.
+ */
+export function openZipModelEntry(
+  zipPath: string,
+  entryName: string,
+  maxBytes = MAX_PART_BYTES,
+): Promise<ZipEntryStream> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (openError, zipfile) => {
+      if (openError !== null) {
+        reject(openError);
+        return;
+      }
+      if (zipfile.entryCount > MAX_ZIP_ENTRIES) {
+        zipfile.close();
+        reject(new Error(`The zip has too many entries (more than ${MAX_ZIP_ENTRIES}).`));
+        return;
+      }
+
+      let settled = false;
+      const fail = (error: Error) => {
+        if (!settled) {
+          settled = true;
+          zipfile.close();
+          reject(error);
+        }
+      };
+      zipfile.on('error', fail);
+      zipfile.on('end', () =>
+        fail(new ZipEntryError('missing', 'That piece is no longer in the zip.')),
+      );
+      zipfile.on('entry', (entry: yauzl.Entry) => {
+        if (entry.fileName !== entryName || !isModelEntry(entry.fileName)) {
+          zipfile.readEntry();
+          return;
+        }
+        if (entry.isEncrypted()) {
+          fail(new ZipEntryError('unsupported', 'That piece is encrypted.'));
+          return;
+        }
+        if (entry.uncompressedSize > maxBytes) {
+          fail(new ZipEntryError('too-big', 'That piece is too big to preview.'));
+          return;
+        }
+        zipfile.openReadStream(entry, (streamError, stream) => {
+          if (streamError !== null) {
+            fail(
+              new ZipEntryError(
+                'unsupported',
+                'That piece is packed in a way Layerloft can’t read.',
+              ),
+            );
+            return;
+          }
+          settled = true;
+          // The file closes by itself once the stream is done.
+          zipfile.close();
+          resolve({ stream, size: entry.uncompressedSize });
+        });
       });
       zipfile.readEntry();
     });
