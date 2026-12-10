@@ -135,6 +135,7 @@ The rest can be done in any order.
 - [~] Thumbnails
   - [x] Use the preview image stored inside a 3MF when there is one (the thumbnail that the 3MF names in its package, as OrcaSlicer, Bambu Studio, and PrusaSlicer save it). The model is not read then, so the 50 MB limit does not apply to it.
   - [x] Render the others. The server draws STL, OBJ, and 3MF (with the colors of the file, and the filament colors of OrcaSlicer and Bambu Studio, painted ones too) after each scan, in the background, and a zip as all its pieces on a plate. Models over 50 MB keep the cube.
+  - [x] A thumbnail for each piece of a zip, shown in front of the piece in the file list of the model page (up to 50 pieces per zip). A 3MF piece uses its own preview picture, and a zip that holds only one 3MF uses that picture too. A piece over the size limit keeps the cube.
   - [ ] Setting for the biggest model that gets a thumbnail (owner). It is 50 MB for now and can't be changed.
   - [ ] Use an image inside a zip as the thumbnail (owner). The zip-reading step that pulls one entry out now exists (`openZipModelEntry`). The scanner still has to record which entries are images.
   - [x] Cache thumbnails outside the model folders (`thumbnails` in the data folder, named by file hash)

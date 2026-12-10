@@ -685,6 +685,25 @@ input[type='text'] {
   color: var(--text-muted);
 }
 
+/* A small picture of a piece of a zip, in front of its name. */
+.part-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: 0.625rem;
+  vertical-align: middle;
+  background: var(--surface-muted);
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.part-thumb svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
 .file-note {
   margin-left: 0.5rem;
   font-size: 0.75rem;

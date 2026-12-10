@@ -10,6 +10,7 @@ import type {
   ModelStatus,
 } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
+import { pieceThumbnailHash } from '../thumbnails/pieceHash.js';
 
 interface FolderRow {
   id: number;
@@ -263,18 +264,24 @@ export function listModels(db: Db, status?: ModelStatus): Model[] {
           .all(status)
   ) as ModelRow[];
 
-  const partsByFile = new Map<number, ModelPart[]>();
+  const partsByFile = new Map<number, PartRow[]>();
   const partRows = db.prepare('SELECT * FROM model_parts ORDER BY name, id').all() as PartRow[];
   for (const row of partRows) {
     const parts = partsByFile.get(row.file_id) ?? [];
-    parts.push({ id: row.id, name: row.name, size: row.size });
+    parts.push(row);
     partsByFile.set(row.file_id, parts);
   }
 
   const filesByModel = new Map<number, ModelFile[]>();
   for (const file of listFileRecords(db)) {
     const files = filesByModel.get(file.modelId) ?? [];
-    files.push(toModelFile(file, partsByFile.get(file.id) ?? []));
+    const parts: ModelPart[] = (partsByFile.get(file.id) ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      size: row.size,
+      thumbnail: pieceThumbnailHash(file.hash, row.name),
+    }));
+    files.push(toModelFile(file, parts));
     filesByModel.set(file.modelId, files);
   }
 

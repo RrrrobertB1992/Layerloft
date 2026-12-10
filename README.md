@@ -102,7 +102,7 @@ One-time setup, by the repository owner:
 
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
 
-After each scan, Layerloft makes a thumbnail of each STL, OBJ, and 3MF model (all the pieces of a zip together on a plate) that doesn't have one yet, in the background. A 3MF that was saved by a slicer such as OrcaSlicer carries its own preview picture, and that picture is used as it is. Every other model is drawn. They are PNG files named by the hash of the model file, in the `thumbnails` folder of the data folder, never in your model folders. It is safe to delete that folder: the next scan draws them again. Models over 50 MB, and files that can't be read as a model, keep the cube icon. The drawing is done by Layerloft itself, with no graphics card. A thumbnail is made once per file: to redo them, for example after a change like this one, delete the `thumbnails` folder.
+After each scan, Layerloft makes a thumbnail of each STL, OBJ, and 3MF model (all the pieces of a zip together on a plate) that doesn't have one yet, in the background. A 3MF that was saved by a slicer such as OrcaSlicer carries its own preview picture, and that picture is used as it is (also for a zip that holds only one such 3MF). Every other model is drawn. Each piece inside a zip (the first 50) gets a thumbnail of its own too, shown in front of the piece in the file list of the model page, made the same way. A piece over the size limit keeps the cube. They are PNG files named by the hash of the model file, in the `thumbnails` folder of the data folder, never in your model folders. It is safe to delete that folder: the next scan draws them again. Models over 50 MB, and files that can't be read as a model, keep the cube icon. The drawing is done by Layerloft itself, with no graphics card. A thumbnail is made once per file: to redo them, for example after a change like this one, delete the `thumbnails` folder.
 
 - **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default) and for zip files. Symbolic links are skipped.
 - **Zip files** that contain model files are one model each. Layerloft reads only the zip's index to list the model files inside (in `parts`), and never extracts or changes the zip. The zip is hashed as a whole, so the same model file in two different zips gives two separate models. Folders, other file types, nested zips, and the extra `__MACOSX` files that macOS adds to zips are ignored. A zip with no model files is not a model, and a zip that cannot be read (for example one that is still downloading) is reported by the scan and tried again next time. Folders that were added before zip support were updated to include `.zip`.
@@ -114,21 +114,21 @@ After each scan, Layerloft makes a thumbnail of each STL, OBJ, and 3MF model (al
 
 ## API (early, will change)
 
-| Endpoint                         | What it does                                                                                                                      |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/health`                | Is the server running                                                                                                             |
-| `GET /api/folders`               | List the watched folders, with model counts                                                                                       |
-| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                |
-| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library                                                                     |
-| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                  |
-| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)                                                                  |
-| `GET /api/events`                | Server-sent events: `library-changed` when the library changes                                                                    |
-| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                                                                     |
-| `GET /api/files/:id/content`     | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids) |
-| `GET /api/thumbnails/:hash`      | The thumbnail (PNG) of a model, named by the hash of its file. 404 if there isn't one yet                                         |
-| `GET /api/parts/:id/content`     | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most  |
-| `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing`                                                    |
-| `GET /api/samples`               | List the sample models that ship with Layerloft                                                                                   |
+| Endpoint                         | What it does                                                                                                                                 |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                | Is the server running                                                                                                                        |
+| `GET /api/folders`               | List the watched folders, with model counts                                                                                                  |
+| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                           |
+| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library                                                                                |
+| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                             |
+| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)                                                                             |
+| `GET /api/events`                | Server-sent events: `library-changed` when the library changes                                                                               |
+| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                                                                                |
+| `GET /api/files/:id/content`     | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids)            |
+| `GET /api/thumbnails/:hash`      | The thumbnail (PNG) of a model, named by the hash of its file, or of a piece of a zip (`thumbnail` of the piece). 404 if there isn't one yet |
+| `GET /api/parts/:id/content`     | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most             |
+| `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing`                                                               |
+| `GET /api/samples`               | List the sample models that ship with Layerloft                                                                                              |
 
 The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 

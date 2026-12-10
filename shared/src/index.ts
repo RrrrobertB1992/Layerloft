@@ -115,6 +115,8 @@ export interface ModelPartInfo {
 
 export interface ModelPart extends ModelPartInfo {
   id: number;
+  /** Name of this piece's thumbnail, for `/api/thumbnails/<name>`. It exists once the piece is drawn. */
+  thumbnail: string;
 }
 
 /** One file of a model. */
