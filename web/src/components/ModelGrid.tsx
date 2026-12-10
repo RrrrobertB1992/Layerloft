@@ -1,10 +1,19 @@
 import type { Model } from '@layerloft/shared';
 import { fileTypeLabel, folderName, formatBytes, parentFolder } from '../format';
-import { CubeIcon } from './CubeIcon';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
+import { Thumbnail } from './Thumbnail';
 
-export function ModelGrid({ models }: { models: Model[] }) {
+export function ModelGrid({
+  models,
+  thumbnailUrl,
+  retryKey,
+}: {
+  models: Model[];
+  thumbnailUrl: (model: Model) => string;
+  /** Changes when the library changed, so thumbnails that were not there yet are tried again. */
+  retryKey: number;
+}) {
   return (
     <ul className="grid">
       {models.map((model) => {
@@ -12,7 +21,11 @@ export function ModelGrid({ models }: { models: Model[] }) {
         return (
           <li key={model.id} className={missing === null ? 'card' : 'card card-missing'}>
             <div className="thumb" aria-hidden="true">
-              <CubeIcon crossedOut={missing !== null} />
+              <Thumbnail
+                url={thumbnailUrl(model)}
+                crossedOut={missing !== null}
+                retryKey={retryKey}
+              />
               <span className="thumb-type">{fileTypeLabel(model.name)}</span>
             </div>
             <div className="card-body">

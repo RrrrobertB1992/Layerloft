@@ -43,6 +43,12 @@ describe('demo API', () => {
     );
   });
 
+  it('finds the thumbnail of a model by its hash, next to the page', () => {
+    const api = createDemoApi();
+
+    expect(api.thumbnailUrl({ hash: 'abc123' } as Model)).toBe('thumbnails/abc123.png');
+  });
+
   it('has an empty library and no folders', async () => {
     const api = createDemoApi();
 

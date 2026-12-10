@@ -212,3 +212,5 @@ export function demoPartPath(part: { id: number; name: string }): string {
   const extension = dot > 0 ? base.slice(dot).toLowerCase() : '';
   return `parts/${part.id}${/^\.[a-z0-9]{1,8}$/.test(extension) ? extension : ''}`;
 }
+
+export * from './plate.js';

@@ -1,9 +1,9 @@
 import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
 import { lazy, Suspense, useState } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
-import { CubeIcon } from './CubeIcon';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
+import { Thumbnail } from './Thumbnail';
 import { viewableFormat } from '../viewer/formats';
 import type { ViewerSource } from './ModelViewer';
 import { loadPreviewSettings } from '../viewer/settings';
@@ -206,10 +206,15 @@ export function ModelPage({
   model,
   fileUrl,
   partUrl,
+  thumbnailUrl,
+  retryKey = 0,
 }: {
   model: Model | undefined;
   fileUrl: Urls['fileUrl'];
   partUrl: Urls['partUrl'];
+  thumbnailUrl: (model: Model) => string;
+  /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
+  retryKey?: number;
 }) {
   if (model === undefined) {
     return (
@@ -219,10 +224,27 @@ export function ModelPage({
       </section>
     );
   }
-  return <ModelDetail model={model} urls={{ fileUrl, partUrl }} />;
+  return (
+    <ModelDetail
+      model={model}
+      urls={{ fileUrl, partUrl }}
+      thumbnailUrl={thumbnailUrl(model)}
+      retryKey={retryKey}
+    />
+  );
 }
 
-function ModelDetail({ model, urls }: { model: Model; urls: Urls }) {
+function ModelDetail({
+  model,
+  urls,
+  thumbnailUrl,
+  retryKey,
+}: {
+  model: Model;
+  urls: Urls;
+  thumbnailUrl: string;
+  retryKey: number;
+}) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const items = previewItems(model, urls);
   const viewableKeys = new Set(items.map((item) => item.key));
@@ -244,7 +266,7 @@ function ModelDetail({ model, urls }: { model: Model; urls: Urls }) {
           className={missing === null ? 'detail-thumb' : 'detail-thumb detail-thumb-missing'}
           aria-hidden="true"
         >
-          <CubeIcon crossedOut={missing !== null} />
+          <Thumbnail url={thumbnailUrl} crossedOut={missing !== null} retryKey={retryKey} />
           <span className="thumb-type">{fileTypeLabel(model.name)}</span>
         </div>
         <div className="detail-title">

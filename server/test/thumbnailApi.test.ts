@@ -1,0 +1,189 @@
+import type { FastifyInstance } from 'fastify';
+import { createHash } from 'node:crypto';
+import http from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildServer } from '../src/app.js';
+import { openDatabase } from '../src/db/database.js';
+import { boxStl } from './helpers/mesh.js';
+
+let app: FastifyInstance;
+let root: string;
+let library: string;
+let samples: string;
+let thumbnails: string;
+
+const hashOf = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
+function start(extra: { thumbnailMaxBytes?: number; withThumbnails?: boolean } = {}) {
+  app = buildServer({
+    db: openDatabase(':memory:'),
+    samplesDir: samples,
+    ...(extra.withThumbnails === false ? {} : { thumbnailsDir: thumbnails }),
+    ...(extra.thumbnailMaxBytes === undefined
+      ? {}
+      : { thumbnailMaxBytes: extra.thumbnailMaxBytes }),
+  });
+}
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'layerloft-thumbapi-'));
+  library = path.join(root, 'library');
+  samples = path.join(root, 'samples');
+  thumbnails = path.join(root, 'data', 'thumbnails');
+  mkdirSync(library);
+  mkdirSync(samples);
+});
+
+afterEach(async () => {
+  await app.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function addFolderAndScan() {
+  await app.inject({ method: 'POST', url: '/api/folders', payload: { path: library } });
+  await app.inject({ method: 'POST', url: '/api/scan' });
+}
+
+describe('thumbnails after a scan', () => {
+  it('are drawn in the background, outside the model folders', async () => {
+    const stl = boxStl();
+    writeFileSync(path.join(library, 'cone.stl'), stl);
+    start();
+
+    await addFolderAndScan();
+
+    const file = path.join(thumbnails, `${hashOf(stl)}.png`);
+    await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    expect(existsSync(path.join(library, `${hashOf(stl)}.png`))).toBe(false);
+  });
+
+  it('do not hold up the scan', async () => {
+    writeFileSync(path.join(library, 'cone.stl'), boxStl());
+    start();
+    await app.inject({ method: 'POST', url: '/api/folders', payload: { path: library } });
+
+    const scan = await app.inject({ method: 'POST', url: '/api/scan' });
+
+    expect(scan.statusCode).toBe(200);
+    expect(scan.json<{ summary: { added: number } }>().summary.added).toBe(1);
+  });
+
+  it('are drawn when the server starts, for models scanned before and for the samples', async () => {
+    const stl = boxStl();
+    const sample = boxStl([3, 4, 5]);
+    writeFileSync(path.join(library, 'old.stl'), stl);
+    writeFileSync(path.join(samples, 'sample.stl'), sample);
+    const database = path.join(root, 'library.db');
+    app = buildServer({ db: openDatabase(database) });
+    await addFolderAndScan();
+    await app.close();
+    expect(existsSync(thumbnails)).toBe(false);
+
+    app = buildServer({
+      db: openDatabase(database),
+      samplesDir: samples,
+      thumbnailsDir: thumbnails,
+    });
+    await app.ready();
+
+    await vi.waitFor(() =>
+      expect(existsSync(path.join(thumbnails, `${hashOf(stl)}.png`))).toBe(true),
+    );
+    await vi.waitFor(() =>
+      expect(existsSync(path.join(thumbnails, `${hashOf(sample)}.png`))).toBe(true),
+    );
+  });
+
+  it('tell open pages when new ones are ready', async () => {
+    writeFileSync(path.join(library, 'cone.stl'), boxStl());
+    start();
+    await app.inject({ method: 'POST', url: '/api/folders', payload: { path: library } });
+    const address = await app.listen({ host: '127.0.0.1', port: 0 });
+    const received: string[] = [];
+    const request = http.get(`${address}/api/events`, (response) => {
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => received.push(chunk));
+    });
+    request.on('error', () => undefined);
+    await vi.waitFor(() => expect(received.join('')).toContain(': connected'));
+
+    await app.inject({ method: 'POST', url: '/api/scan' });
+
+    // one for the scan, and one when the thumbnail is there
+    const events = () => received.join('').split('event: library-changed').length - 1;
+    await vi.waitFor(() => expect(events()).toBe(2));
+    request.destroy();
+  });
+
+  it('leave a model over the size limit without one', async () => {
+    const stl = boxStl();
+    writeFileSync(path.join(library, 'big.stl'), stl);
+    start({ thumbnailMaxBytes: 10 });
+
+    await addFolderAndScan();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(existsSync(path.join(thumbnails, `${hashOf(stl)}.png`))).toBe(false);
+  });
+
+  it('are not made without a thumbnails folder', async () => {
+    writeFileSync(path.join(library, 'cone.stl'), boxStl());
+    start({ withThumbnails: false });
+    await addFolderAndScan();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(existsSync(thumbnails)).toBe(false);
+  });
+});
+
+describe('GET /api/thumbnails/:hash', () => {
+  it('serves the PNG of a hash', async () => {
+    const stl = boxStl();
+    writeFileSync(path.join(library, 'cone.stl'), stl);
+    start();
+    await addFolderAndScan();
+    const hash = hashOf(stl);
+    await vi.waitFor(() => expect(existsSync(path.join(thumbnails, `${hash}.png`))).toBe(true));
+
+    const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${hash}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toBe('image/png');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['etag']).toBe(`"${hash}"`);
+    expect(response.rawPayload.subarray(1, 4).toString('ascii')).toBe('PNG');
+  });
+
+  it('is 404 for a thumbnail that does not exist', async () => {
+    start();
+    const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${'0'.repeat(64)}` });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('only accepts a hash, so no other file can be asked for', async () => {
+    mkdirSync(thumbnails, { recursive: true });
+    writeFileSync(path.join(root, 'data', 'layerloft.db'), 'secret');
+    writeFileSync(path.join(thumbnails, 'notes.png'), 'png');
+    start();
+
+    for (const name of [
+      'notes',
+      '..%2Flayerloft.db',
+      '..%2F..%2Fdata%2Flayerloft.db',
+      'ABC',
+      '%00',
+    ]) {
+      const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${name}` });
+      expect(response.statusCode).toBe(404);
+      expect(response.body).not.toContain('secret');
+    }
+  });
+
+  it('is 404 when there is no thumbnails folder', async () => {
+    start({ withThumbnails: false });
+    const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${'0'.repeat(64)}` });
+    expect(response.statusCode).toBe(404);
+  });
+});

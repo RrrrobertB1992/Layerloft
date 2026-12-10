@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { MeshError, parseObj, parseStl } from '../src/thumbnails/mesh.js';
+import { parse3mf } from '../src/thumbnails/threeMf.js';
+import { boxStl, modelXml, TRIANGLE_MESH } from './helpers/mesh.js';
+import { makeZip } from './helpers/zip.js';
+
+const bounds = (positions: Float32Array) => {
+  const out = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (let i = 0; i < positions.length; i++) {
+    const axis = i % 3;
+    out.min[axis] = Math.min(out.min[axis] as number, positions[i] as number);
+    out.max[axis] = Math.max(out.max[axis] as number, positions[i] as number);
+  }
+  return out;
+};
+
+describe('parseStl', () => {
+  it('reads a binary STL', () => {
+    const mesh = parseStl(boxStl([2, 3, 4]));
+    expect(mesh.positions.length / 9).toBe(12);
+    expect(mesh.colors.length / 3).toBe(12);
+    expect(bounds(mesh.positions)).toEqual({ min: [0, 0, 0], max: [2, 3, 4] });
+  });
+
+  it('reads an ASCII STL', () => {
+    const text = `solid t
+ facet normal 0 0 1
+  outer loop
+   vertex 0 0 0
+   vertex 1 0 0
+   vertex 0 1.5e0 2
+  endloop
+ endfacet
+endsolid t`;
+    const mesh = parseStl(Buffer.from(text));
+    expect(Array.from(mesh.positions)).toEqual([0, 0, 0, 1, 0, 0, 0, 1.5, 2]);
+  });
+
+  it('refuses a file with no shape', () => {
+    expect(() => parseStl(Buffer.from('solid empty\nendsolid empty'))).toThrow(MeshError);
+    expect(() => parseStl(Buffer.from('not a model at all'))).toThrow(MeshError);
+  });
+
+  it('drops triangles with broken numbers', () => {
+    const data = boxStl();
+    data.writeFloatLE(Number.NaN, 84 + 12);
+    expect(parseStl(data).positions.length / 9).toBe(11);
+  });
+});
+
+describe('parseObj', () => {
+  it('splits a quad and reads negative indexes and slashes', () => {
+    const mesh = parseObj(
+      Buffer.from(
+        '# a square\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1/1/1 2/2/2 3/3/3 4/4/4\nf -4 -3 -2\n',
+      ),
+    );
+    expect(mesh.positions.length / 9).toBe(3);
+    expect(Array.from(mesh.positions.slice(0, 9))).toEqual([0, 0, 0, 1, 0, 0, 1, 1, 0]);
+    expect(Array.from(mesh.positions.slice(18, 27))).toEqual([0, 0, 0, 1, 0, 0, 1, 1, 0]);
+  });
+
+  it('refuses a file with no faces, or faces that point nowhere', () => {
+    expect(() => parseObj(Buffer.from('v 0 0 0\n'))).toThrow(MeshError);
+    expect(() => parseObj(Buffer.from('v 0 0 0\nf 1 2 3\n'))).toThrow(MeshError);
+  });
+});
+
+describe('parse3mf', () => {
+  const rels = (target: string) =>
+    `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="${target}" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`;
+
+  it('reads the build items with their transforms', () => {
+    const xml = modelXml(
+      `<resources><object id="1" type="model">${TRIANGLE_MESH}</object></resources>` +
+        '<build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 200 300"/></build>',
+    );
+    const mesh = parse3mf(makeZip({ '3D/3dmodel.model': xml }));
+    return mesh.then((result) => {
+      expect(Array.from(result.positions)).toEqual([100, 200, 300, 110, 200, 300, 100, 210, 305]);
+    });
+  });
+
+  it('follows components, and applies the component transform before the item transform', async () => {
+    const xml = modelXml(
+      `<resources><object id="1">${TRIANGLE_MESH}</object>` +
+        '<object id="2"><components><component objectid="1" transform="2 0 0 0 2 0 0 0 2 0 0 0"/></components></object></resources>' +
+        '<build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 5 0 0"/></build>',
+    );
+    const mesh = await parse3mf(makeZip({ '3D/3dmodel.model': xml }));
+    // scaled by 2 first, then moved 5 along x
+    expect(Array.from(mesh.positions.slice(0, 6))).toEqual([5, 0, 0, 25, 0, 0]);
+  });
+
+  it('uses the colors of the file, per object and per triangle', async () => {
+    const mesh2 =
+      '<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices>' +
+      '<triangles><triangle v1="0" v2="1" v3="2" pid="5" p1="1"/><triangle v1="0" v2="1" v3="2"/></triangles></mesh>';
+    const xml = modelXml(
+      '<resources><basematerials id="5"><base name="a" displaycolor="#FF0000FF"/><base name="b" displaycolor="#00FF00"/></basematerials>' +
+        `<object id="1" pid="5" pindex="0">${mesh2}</object></resources><build><item objectid="1"/></build>`,
+    );
+    const mesh = await parse3mf(makeZip({ '3D/3dmodel.model': xml }));
+    expect(Array.from(mesh.colors)).toEqual([0, 255, 0, 255, 0, 0]);
+  });
+
+  it('reads colors from the materials extension, as OpenSCAD writes them', async () => {
+    const xml = modelXml(
+      '<resources><m:colorgroup id="1"><m:color color="#F9D72CFF"/><m:color color="#FF4500FF"/></m:colorgroup>' +
+        '<object id="2" pid="1" pindex="0"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices>' +
+        '<triangles><triangle v1="0" v2="1" v3="2" pid="1" p1="1"/></triangles></mesh></object></resources><build><item objectid="2"/></build>',
+      ' xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"',
+    );
+    const mesh = await parse3mf(makeZip({ '3D/3dmodel.model': xml }));
+    expect(Array.from(mesh.colors)).toEqual([0xff, 0x45, 0x00]);
+  });
+
+  it('follows the model path of _rels/.rels, and objects kept in other files', async () => {
+    const parts = modelXml(`<resources><object id="7">${TRIANGLE_MESH}</object></resources>`);
+    const root = modelXml(
+      '<resources><object id="1"><components><component p:path="/3D/Objects/o.model" objectid="7"/></components></object></resources><build><item objectid="1"/></build>',
+    );
+    const mesh = await parse3mf(
+      makeZip({
+        '_rels/.rels': rels('/3D/main.model'),
+        '3D/main.model': root,
+        '3D/Objects/o.model': parts,
+      }),
+    );
+    expect(mesh.positions.length / 9).toBe(1);
+  });
+
+  it('does not loop forever on components that contain themselves', async () => {
+    const xml = modelXml(
+      `<resources><object id="1">${TRIANGLE_MESH}<components><component objectid="1"/></components></object></resources><build><item objectid="1"/></build>`,
+    );
+    const mesh = await parse3mf(makeZip({ '3D/3dmodel.model': xml }));
+    expect(mesh.positions.length / 9).toBeGreaterThan(0);
+    expect(mesh.positions.length / 9).toBeLessThan(20);
+  });
+
+  it('refuses a 3MF with no shape, no model, or that is not a zip', async () => {
+    await expect(
+      parse3mf(makeZip({ '3D/3dmodel.model': modelXml('<resources/><build/>') })),
+    ).rejects.toThrow(MeshError);
+    await expect(parse3mf(makeZip({ 'readme.txt': 'hi' }))).rejects.toThrow(MeshError);
+    await expect(parse3mf(Buffer.from('plain text'))).rejects.toThrow();
+  });
+});
