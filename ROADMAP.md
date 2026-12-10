@@ -179,7 +179,7 @@ The rest can be done in any order.
 
 ## 13. Testing and sample data
 
-- [x] Sample models: the traffic cone as STL, OBJ, 3MF, and a zip of its three parts
+- [x] Sample models: the traffic cone as STL, OBJ, 3MF, a zip of its three parts, and a 3MF saved by OrcaSlicer
 - [x] Samples hide automatically once your own models appear, with a switch to show them again
 - [ ] Test fixtures for broken or unusual files: an empty file, a truncated STL, a zip with no models
 - [ ] Browser-level tests for the UI (idea)
