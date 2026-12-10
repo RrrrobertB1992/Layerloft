@@ -64,7 +64,7 @@ afterEach(() => {
 
 describe('the preview on the model page', () => {
   it('shows the first STL or OBJ file', async () => {
-    show([file(1, 'cone.3mf'), file(2, 'cone.stl'), file(3, 'cone.obj')]);
+    show([file(1, 'cone.zip'), file(2, 'cone.stl'), file(3, 'cone.obj')]);
 
     expect(await screen.findByText('Viewing cone.stl')).toBeTruthy();
     await waitFor(() => expect(createViewerScene).toHaveBeenCalledTimes(1));
@@ -95,10 +95,10 @@ describe('the preview on the model page', () => {
   });
 
   it('only makes the files it can show selectable', async () => {
-    show([file(1, 'cone.stl'), file(2, 'cone.3mf'), file(3, 'parts.zip')]);
+    show([file(1, 'cone.stl'), file(2, 'cone.step'), file(3, 'parts.zip')]);
     await screen.findByText('Viewing cone.stl');
 
-    expect(screen.queryByRole('button', { name: 'cone.3mf' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'cone.step' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'parts.zip' })).toBeNull();
   });
 
@@ -146,15 +146,12 @@ describe('the preview on the model page', () => {
     expect(loadModelObject).not.toHaveBeenCalled();
   });
 
-  it.each([['cone.3mf'], ['parts.zip'], ['cone.step']])(
-    'says %s has nothing to preview yet',
-    (name) => {
-      show([file(1, name)]);
+  it.each([['parts.zip'], ['cone.step']])('says %s has nothing to preview yet', (name) => {
+    show([file(1, name)]);
 
-      expect(screen.getByText(/nothing to preview yet/)).toBeTruthy();
-      expect(loadModelObject).not.toHaveBeenCalled();
-    },
-  );
+    expect(screen.getByText(/nothing to preview yet/)).toBeTruthy();
+    expect(loadModelObject).not.toHaveBeenCalled();
+  });
 });
 
 describe('the preview settings', () => {

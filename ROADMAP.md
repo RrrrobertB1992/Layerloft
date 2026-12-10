@@ -125,10 +125,10 @@ The rest can be done in any order.
 
 ## 8. 3D viewing
 
-- [~] In-browser viewer with three.js. On the model detail page. Files over a size limit (25 MB by default) ask before loading, and the limit and an on/off switch are in Settings, saved in the browser.
+- [~] In-browser viewer with three.js. On the model detail page, for STL, OBJ, and 3MF. Files over a size limit (25 MB by default) ask before loading, and the limit and an on/off switch are in Settings, saved in the browser.
   - [x] STL
   - [x] OBJ
-  - [ ] 3MF, including its colors
+  - [x] 3MF, with the colors and materials of the standard format. Not yet checked with slicer project files (Bambu Studio, OrcaSlicer), whose painted colors use their own extras.
   - [ ] STEP (harder, needs a converter)
   - [x] Orbit, zoom, pan, reset view
 - [ ] Thumbnails

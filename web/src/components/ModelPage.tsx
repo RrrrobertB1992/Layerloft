@@ -89,7 +89,7 @@ function Preview({
       <p className="preview-note">
         {files.length === 0
           ? 'There is no file to preview.'
-          : 'There’s nothing to preview yet. STL and OBJ files that are present can be previewed.'}
+          : 'There’s nothing to preview yet. STL, OBJ, and 3MF files that are present can be previewed.'}
       </p>
     );
   }
