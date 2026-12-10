@@ -1,6 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import yauzl from 'yauzl';
 import { DEFAULT_COLOR, MeshError, finishMesh, type Mesh } from './mesh.js';
+import { decodePaint, type Vec3 } from './paintColor.js';
 
 /** The biggest model description (the XML) that is read from a 3MF. */
 const MAX_XML_BYTES = 150 * 1024 * 1024;
@@ -178,8 +179,14 @@ function readModelFile(data: Buffer): ModelFile {
  * filament each object and part is printed with, and the color of each filament.
  */
 interface SlicerColors {
-  /** Object id → its filament, and the filament of each of its parts. */
-  objects: Map<string, { extruder: number | undefined; parts: Map<string, number> }>;
+  /**
+   * Object id → its filament, the filament of each of its parts, and the parts
+   * that are not printed as they are (modifiers, negative parts, supports).
+   */
+  objects: Map<
+    string,
+    { extruder: number | undefined; parts: Map<string, number>; hidden: Set<string> }
+  >;
   /** The color of filament 1, 2, 3, ... */
   filaments: ([number, number, number] | null)[];
 }
@@ -207,13 +214,17 @@ function readSlicerColors(modelSettings: Buffer | undefined, projectSettings: Bu
     return NO_SLICER_COLORS;
   }
 
-  const extruderOf = (node: Node): number | undefined => {
+  const metadataOf = (node: Node, key: string): string | undefined => {
     for (const entry of asList(node['metadata'])) {
-      if (attr(entry, 'key') === 'extruder') {
-        return positiveInteger(attr(entry, 'value'));
+      if (attr(entry, 'key') === key) {
+        return attr(entry, 'value');
       }
     }
     return undefined;
+  };
+
+  const extruderOf = (node: Node): number | undefined => {
+    return positiveInteger(metadataOf(node, 'extruder'));
   };
 
   const objects: SlicerColors['objects'] = new Map();
@@ -224,14 +235,23 @@ function readSlicerColors(modelSettings: Buffer | undefined, projectSettings: Bu
       continue;
     }
     const parts = new Map<string, number>();
+    const hidden = new Set<string>();
     for (const part of asList(object['part'])) {
       const partId = attr(part, 'id');
+      if (partId === undefined) {
+        continue;
+      }
       const extruder = extruderOf(part);
-      if (partId !== undefined && extruder !== undefined) {
+      if (extruder !== undefined) {
         parts.set(partId, extruder);
       }
+      // Only normal parts are printed. The others change how the object is printed.
+      const subtype = attr(part, 'subtype');
+      if (subtype !== undefined && subtype !== 'normal_part') {
+        hidden.add(partId);
+      }
     }
-    objects.set(id, { extruder: extruderOf(object), parts });
+    objects.set(id, { extruder: extruderOf(object), parts, hidden });
   }
   return { objects, filaments };
 }
@@ -332,6 +352,10 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
       const slicerColor = filament === undefined ? null : (slicer.filaments[filament - 1] ?? null);
       const objectGroup = attr(object, 'pid');
       const objectIndex = Number(attr(object, 'pindex') ?? 0);
+      const addTriangle = (p0: Vec3, p1: Vec3, p2: Vec3, color: readonly number[]): void => {
+        positions.push(...p0, ...p1, ...p2);
+        colors.push(color[0] as number, color[1] as number, color[2] as number);
+      };
       for (const triangle of asList(asNode(mesh['triangles'])?.['triangle'])) {
         const corners = [attr(triangle, 'v1'), attr(triangle, 'v2'), attr(triangle, 'v3')].map(
           (text) => Number(text) * 3,
@@ -339,13 +363,11 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
         if (corners.some((c) => !(c >= 0) || c + 2 >= coordinates.length)) {
           continue;
         }
-        for (const c of corners) {
-          positions.push(
-            coordinates[c] as number,
-            coordinates[c + 1] as number,
-            coordinates[c + 2] as number,
-          );
-        }
+        const [p0, p1, p2] = corners.map((c): Vec3 => [
+          coordinates[c] as number,
+          coordinates[c + 1] as number,
+          coordinates[c + 2] as number,
+        ]) as [Vec3, Vec3, Vec3];
         const group = attr(triangle, 'pid') ?? objectGroup;
         const index = Number(attr(triangle, 'p1') ?? attr(triangle, 'pindex') ?? objectIndex);
         // The colors of the 3MF itself come first, then those of the slicer.
@@ -353,12 +375,28 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
           (group === undefined ? null : file.colors.get(group)?.[index]) ??
           slicerColor ??
           DEFAULT_COLOR;
-        colors.push(color[0], color[1], color[2]);
+        // Parts of a triangle can be painted with other filaments.
+        const paint = attr(triangle, 'paint_color');
+        const pieces =
+          paint === undefined || slicer.filaments.length === 0
+            ? null
+            : decodePaint(paint, p0, p1, p2);
+        if (pieces === null) {
+          addTriangle(p0, p1, p2, color);
+        } else {
+          for (const piece of pieces) {
+            const painted = piece.state === 0 ? null : slicer.filaments[piece.state - 1];
+            addTriangle(...piece.corners, painted ?? color);
+          }
+        }
       }
     }
     for (const component of asList(asNode(object['components'])?.['component'])) {
       const target = attr(component, 'objectid');
       if (target === undefined) {
+        continue;
+      }
+      if (owner === undefined && slicer.objects.get(id)?.hidden.has(target)) {
         continue;
       }
       const placed = compose(parseTransform(attr(component, 'transform')), matrix);

@@ -248,6 +248,80 @@ describe('parse3mf', () => {
       );
       expect(triangleColors(mesh.colors)[0]).toEqual([0xff, 0xcb, 0x47]);
     });
+
+    it('leaves out modifiers, negative parts and supports, which are not printed as they are', async () => {
+      const subtypes = ['negative_part', 'modifier_part', 'support_blocker', 'support_enforcer'];
+      const hidden = (subtype: string) =>
+        `<part id="2" subtype="${subtype}"><metadata key="extruder" value="2"/></part>`;
+      for (const subtype of subtypes) {
+        const mesh = await parse3mf(
+          build(
+            `<config><object id="4"><metadata key="extruder" value="1"/>${part(1, 3)}${hidden(subtype)}${part(3, 2)}</object></config>`,
+          ),
+        );
+        expect(mesh.positions.length / 9, subtype).toBe(2);
+        expect(Array.from(mesh.colors), subtype).toEqual([0xff, 0x5b, 0x17, 0xfd, 0xf7, 0xf8]);
+      }
+      // A part with no subtype is a normal part.
+      const plain = await parse3mf(
+        build(
+          '<config><object id="4"><part id="1"/><part id="2"/><part id="3"/></object></config>',
+        ),
+      );
+      expect(plain.positions.length / 9).toBe(3);
+    });
+
+    describe('painted colors', () => {
+      const painted = (paint: string | undefined, settings = '') =>
+        makeZip({
+          '3D/3dmodel.model': modelXml(
+            '<resources><object id="1"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="8" y="0" z="0"/><vertex x="0" y="8" z="0"/></vertices>' +
+              `<triangles><triangle v1="0" v2="1" v3="2"${paint === undefined ? '' : ` paint_color="${paint}"`}/></triangles></mesh></object></resources><build><item objectid="1"/></build>`,
+          ),
+          'Metadata/model_settings.config':
+            '<config><object id="1"><metadata key="extruder" value="1"/></object></config>',
+          ...(settings === 'none' ? {} : { 'Metadata/project_settings.config': project }),
+        });
+
+      it('colors a whole triangle with the filament it is painted with', async () => {
+        const mesh = await parse3mf(painted('0C'));
+        expect(mesh.positions.length / 9).toBe(1);
+        expect(Array.from(mesh.colors)).toEqual([0xff, 0x5b, 0x17]);
+        const second = await parse3mf(painted('8'));
+        expect(Array.from(second.colors)).toEqual([0xfd, 0xf7, 0xf8]);
+      });
+
+      it('keeps the color of the object for the parts that are not painted', async () => {
+        const mesh = await parse3mf(painted('481'));
+        // Two pieces: filament 2 on one, and filament 1 on the other.
+        expect(mesh.positions.length / 9).toBe(2);
+        expect(Array.from(mesh.colors)).toEqual([0xfd, 0xf7, 0xf8, 0x50, 0x50, 0x50]);
+        const unpainted = await parse3mf(painted('0'));
+        expect(Array.from(unpainted.colors)).toEqual([0x50, 0x50, 0x50]);
+      });
+
+      it('draws the pieces where the paint stops, in the middle of a triangle', async () => {
+        const mesh = await parse3mf(painted('481'));
+        // The first piece is from the middle of the long side (4, 4) to the corner (0, 8), and back.
+        expect(Array.from(mesh.positions.slice(0, 9))).toEqual([4, 4, 0, 0, 8, 0, 0, 0, 0]);
+      });
+
+      it('ignores paint that is broken, or has no filament colors to use', async () => {
+        for (const zip of [painted('zz'), painted('1'), painted('C')]) {
+          const mesh = await parse3mf(zip);
+          expect(Array.from(mesh.colors)).toEqual([0x50, 0x50, 0x50]);
+        }
+        const noColors = await parse3mf(painted('0C', 'none'));
+        expect(noColors.positions.length / 9).toBe(1);
+        expect(Array.from(noColors.colors)).toEqual([...DEFAULT_COLOR]);
+      });
+
+      it('uses the default color for a filament that does not exist', async () => {
+        // Filament 17 is not in the list of 4.
+        const mesh = await parse3mf(painted('EC'));
+        expect(Array.from(mesh.colors)).toEqual([0x50, 0x50, 0x50]);
+      });
+    });
   });
 
   it('follows the model path of _rels/.rels, and objects kept in other files', async () => {
