@@ -91,6 +91,8 @@ function readZipFiles(
 }
 
 const ARRAY_TAGS = new Set([
+  'part',
+  'metadata',
   'object',
   'item',
   'component',
@@ -171,6 +173,69 @@ function readModelFile(data: Buffer): ModelFile {
   return { objects, colors, items };
 }
 
+/**
+ * What slicers (OrcaSlicer, Bambu Studio) keep outside the model data: which
+ * filament each object and part is printed with, and the color of each filament.
+ */
+interface SlicerColors {
+  /** Object id → its filament, and the filament of each of its parts. */
+  objects: Map<string, { extruder: number | undefined; parts: Map<string, number> }>;
+  /** The color of filament 1, 2, 3, ... */
+  filaments: ([number, number, number] | null)[];
+}
+
+const NO_SLICER_COLORS: SlicerColors = { objects: new Map(), filaments: [] };
+
+const positiveInteger = (text: unknown): number | undefined => {
+  const value = Number(text);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+};
+
+function readSlicerColors(modelSettings: Buffer | undefined, projectSettings: Buffer | undefined) {
+  if (modelSettings === undefined || projectSettings === undefined) {
+    return NO_SLICER_COLORS;
+  }
+  let filaments: SlicerColors['filaments'];
+  try {
+    const settings = JSON.parse(projectSettings.toString('utf8')) as Record<string, unknown>;
+    const list = settings['filament_colour'];
+    if (!Array.isArray(list)) {
+      return NO_SLICER_COLORS;
+    }
+    filaments = list.map((entry) => colorOf(typeof entry === 'string' ? entry : undefined));
+  } catch {
+    return NO_SLICER_COLORS;
+  }
+
+  const extruderOf = (node: Node): number | undefined => {
+    for (const entry of asList(node['metadata'])) {
+      if (attr(entry, 'key') === 'extruder') {
+        return positiveInteger(attr(entry, 'value'));
+      }
+    }
+    return undefined;
+  };
+
+  const objects: SlicerColors['objects'] = new Map();
+  const config = asNode(asNode(xml.parse(modelSettings))?.['config']);
+  for (const object of asList(config?.['object'])) {
+    const id = attr(object, 'id');
+    if (id === undefined) {
+      continue;
+    }
+    const parts = new Map<string, number>();
+    for (const part of asList(object['part'])) {
+      const partId = attr(part, 'id');
+      const extruder = extruderOf(part);
+      if (partId !== undefined && extruder !== undefined) {
+        parts.set(partId, extruder);
+      }
+    }
+    objects.set(id, { extruder: extruderOf(object), parts });
+  }
+  return { objects, filaments };
+}
+
 function normalizePath(path: string): string {
   return path.replace(/^\/+/, '');
 }
@@ -181,7 +246,18 @@ function normalizePath(path: string): string {
  * are followed.
  */
 export async function parse3mf(data: Buffer): Promise<Mesh> {
-  const files = await readZipFiles(data, (name) => /\.model$/i.test(name) || /\.rels$/i.test(name));
+  const files = await readZipFiles(
+    data,
+    (name) =>
+      /\.model$/i.test(name) ||
+      /\.rels$/i.test(name) ||
+      name === 'Metadata/model_settings.config' ||
+      name === 'Metadata/project_settings.config',
+  );
+  const slicer = readSlicerColors(
+    files.get('Metadata/model_settings.config'),
+    files.get('Metadata/project_settings.config'),
+  );
 
   let rootPath = '3D/3dmodel.model';
   const rels = files.get('_rels/.rels');
@@ -225,6 +301,8 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
     id: string,
     matrix: Affine,
     depth: number,
+    /** The object of the build, and the part of it, that this is inside of. */
+    owner: { object: string; part: string | undefined } | undefined,
   ): void => {
     const object = file.objects.get(id);
     if (object === undefined || depth > MAX_DEPTH) {
@@ -246,6 +324,12 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
         coordinates[i * 3 + 2] =
           x * (m[2] as number) + y * (m[5] as number) + z * (m[8] as number) + (m[11] as number);
       });
+      // The color of the filament a slicer prints this object or part with.
+      const settings = slicer.objects.get(owner?.object ?? id);
+      const filament =
+        (owner?.part === undefined ? undefined : settings?.parts.get(owner.part)) ??
+        settings?.extruder;
+      const slicerColor = filament === undefined ? null : (slicer.filaments[filament - 1] ?? null);
       const objectGroup = attr(object, 'pid');
       const objectIndex = Number(attr(object, 'pindex') ?? 0);
       for (const triangle of asList(asNode(mesh['triangles'])?.['triangle'])) {
@@ -264,8 +348,11 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
         }
         const group = attr(triangle, 'pid') ?? objectGroup;
         const index = Number(attr(triangle, 'p1') ?? attr(triangle, 'pindex') ?? objectIndex);
+        // The colors of the 3MF itself come first, then those of the slicer.
         const color =
-          (group === undefined ? null : file.colors.get(group)?.[index]) ?? DEFAULT_COLOR;
+          (group === undefined ? null : file.colors.get(group)?.[index]) ??
+          slicerColor ??
+          DEFAULT_COLOR;
         colors.push(color[0], color[1], color[2]);
       }
     }
@@ -278,7 +365,15 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
       const otherPath = attr(component, 'path');
       const other = otherPath === undefined ? file : load(otherPath);
       if (other !== undefined) {
-        addObject(other, otherPath === undefined ? filePath : otherPath, target, placed, depth + 1);
+        addObject(
+          other,
+          otherPath === undefined ? filePath : otherPath,
+          target,
+          placed,
+          depth + 1,
+          // The first level of components are the parts of the object.
+          owner ?? { object: id, part: target },
+        );
       }
     }
   };
@@ -286,7 +381,7 @@ export async function parse3mf(data: Buffer): Promise<Mesh> {
   for (const item of root.items) {
     const id = attr(item, 'objectid');
     if (id !== undefined) {
-      addObject(root, rootPath, id, parseTransform(attr(item, 'transform')), 0);
+      addObject(root, rootPath, id, parseTransform(attr(item, 'transform')), 0, undefined);
     }
   }
 
