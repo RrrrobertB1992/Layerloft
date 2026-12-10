@@ -60,14 +60,15 @@ function pictureName(rels: Buffer): string | null {
 /**
  * The preview picture that a 3MF carries, as slicers like OrcaSlicer, Bambu
  * Studio, and PrusaSlicer save it, or null if there is none or it can't be
- * used. Only the zip's index and that one picture are read: the model is not
+ * used. `source` is the path of the file, or its bytes (for a 3MF inside a zip).
+ * Only the zip's index and that one picture are read: the model is not
  * loaded, nothing is written, and the file is never modified.
  */
-export function readEmbeddedPicture(path: string): Promise<Buffer | null> {
+export function readEmbeddedPicture(source: string | Buffer): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
-    yauzl.open(path, { lazyEntries: true, autoClose: false }, (openError, zip) => {
-      if (openError !== null) {
-        reject(openError);
+    const callback = (openError: Error | null, zip: yauzl.ZipFile | undefined) => {
+      if (openError !== null || zip === undefined) {
+        reject(openError ?? new Error('The zip could not be opened.'));
         return;
       }
       const finish = (value: Buffer | null) => {
@@ -129,6 +130,11 @@ export function readEmbeddedPicture(path: string): Promise<Buffer | null> {
         });
       });
       zip.readEntry();
-    });
+    };
+    if (typeof source === 'string') {
+      yauzl.open(source, { lazyEntries: true, autoClose: false }, callback);
+    } else {
+      yauzl.fromBuffer(source, { lazyEntries: true }, callback);
+    }
   });
 }

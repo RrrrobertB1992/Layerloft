@@ -46,5 +46,6 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     partUrl: (_file, part) => demoPartPath(part),
     // The demo's thumbnails are drawn when it is built, one per file hash.
     thumbnailUrl: (model) => `thumbnails/${model.hash}.png`,
+    partThumbnailUrl: (part) => `thumbnails/${part.thumbnail}.png`,
   };
 }

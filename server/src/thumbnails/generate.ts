@@ -5,6 +5,7 @@ import { openZipModelEntry } from '../library/zip.js';
 import { readEmbeddedPicture } from './embedded.js';
 import { MeshError, parseObj, parseStl, type Mesh } from './mesh.js';
 import { encodePng } from './png.js';
+import { pieceThumbnailHash } from './pieceHash.js';
 import { renderMeshes } from './render.js';
 import { parse3mf } from './threeMf.js';
 
@@ -17,7 +18,10 @@ export const RENDERER_VERSION = 1;
 /** The biggest model that gets a thumbnail. */
 export const DEFAULT_THUMBNAIL_MAX_BYTES = 50 * 1024 * 1024;
 
-/** A zip with more pieces than this shows its first piece only. */
+/**
+ * A zip with more pieces than this shows its first piece only, and only this
+ * many of its pieces get a thumbnail of their own.
+ */
 const MAX_PLATE_PIECES = 50;
 
 /** What a thumbnail is made from. */
@@ -90,6 +94,25 @@ async function collect(stream: AsyncIterable<unknown>): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** The pieces of a zip that get a thumbnail: the ones that can be drawn, up to the same number as a plate. */
+function drawablePieces(target: ThumbnailTarget): ModelPartInfo[] {
+  return target.parts.filter((part) => formatOf(part.name) !== null);
+}
+
+async function readPiece(target: ThumbnailTarget, piece: ModelPartInfo, maxBytes: number) {
+  const entry = await openZipModelEntry(target.path, piece.name, maxBytes);
+  return collect(entry.stream);
+}
+
+/** The picture a 3MF carries, if it has a usable one. A file that can't be read is the renderer's to report. */
+async function embeddedPicture(source: string | Buffer): Promise<Buffer | null> {
+  try {
+    return await readEmbeddedPicture(source);
+  } catch {
+    return null;
+  }
+}
+
 /** The meshes to draw for a target, or null if it is not drawn (too big, or nothing to show). */
 async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Mesh[] | null> {
   if (path.extname(target.path).toLowerCase() !== '.zip') {
@@ -100,7 +123,7 @@ async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Me
     return [await parseMesh(format, await readFile(target.path))];
   }
 
-  const pieces = target.parts.filter((part) => formatOf(part.name) !== null);
+  const pieces = drawablePieces(target);
   // All the pieces on a plate if they fit, else the first piece that does.
   let chosen = pieces.slice(0, MAX_PLATE_PIECES);
   if (
@@ -115,22 +138,57 @@ async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Me
   }
   const meshes: Mesh[] = [];
   for (const piece of chosen) {
-    const entry = await openZipModelEntry(target.path, piece.name, maxBytes);
-    meshes.push(await parseMesh(formatOf(piece.name) as Format, await collect(entry.stream)));
+    const data = await readPiece(target, piece, maxBytes);
+    meshes.push(await parseMesh(formatOf(piece.name) as Format, data));
   }
   return meshes;
 }
 
-/** The picture a 3MF carries, if it has a usable one. A file that can't be read is the renderer's to report. */
-async function embeddedPicture(target: ThumbnailTarget): Promise<Buffer | null> {
-  if (path.extname(target.path).toLowerCase() !== '.3mf') {
+/**
+ * The picture for a whole target: its own for a 3MF, or the one of its only
+ * piece for a zip that holds a single 3MF. Null if there is none to use.
+ */
+async function targetPicture(target: ThumbnailTarget, maxBytes: number): Promise<Buffer | null> {
+  const extension = path.extname(target.path).toLowerCase();
+  if (extension === '.3mf') {
+    return embeddedPicture(target.path);
+  }
+  if (extension === '.zip') {
+    const pieces = drawablePieces(target);
+    const [only] = pieces;
+    if (pieces.length === 1 && only !== undefined && formatOf(only.name) === '3mf') {
+      if (only.size > maxBytes) {
+        return null;
+      }
+      try {
+        return await embeddedPicture(await readPiece(target, only, maxBytes));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** The thumbnail of one piece of a zip: the picture its 3MF carries, else a drawing of it. */
+async function piecePng(
+  target: ThumbnailTarget,
+  piece: ModelPartInfo,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const format = formatOf(piece.name) as Format;
+  if (piece.size > maxBytes) {
     return null;
   }
-  try {
-    return await readEmbeddedPicture(target.path);
-  } catch {
-    return null;
+  const data = await readPiece(target, piece, maxBytes);
+  if (format === '3mf') {
+    const picture = await embeddedPicture(data);
+    if (picture !== null) {
+      return picture;
+    }
   }
+  const image = await renderMeshes([await parseMesh(format, data)]);
+  return encodePng(image.width, image.height, image.rgba);
 }
 
 async function savePng(dir: string, hash: string, png: Uint8Array): Promise<void> {
@@ -143,7 +201,9 @@ async function savePng(dir: string, hash: string, png: Uint8Array): Promise<void
  * Makes a thumbnail for each target that has none yet, and saves it as
  * `<hash>.png` in `dir`. A 3MF that carries a preview picture, as slicers save
  * them, uses that picture (the model is not read, so the size limit does not
- * apply). Every other model is drawn. It only reads the model files. A model
+ * apply). A zip that holds just one 3MF uses that 3MF's picture. Every other
+ * model is drawn. Each piece of a zip also gets a thumbnail of its own, named
+ * by `pieceThumbnailHash`, made the same way. It only reads the model files. A model
  * that can't be drawn is remembered as failed, so it is not tried again on
  * every scan, until the renderer changes. A model over the size limit is not
  * remembered, so a bigger limit picks it up.
@@ -158,42 +218,63 @@ export async function generateThumbnails(
   await mkdir(dir, { recursive: true });
 
   const done = new Set<string>();
-  for (const target of targets) {
+  /** Makes one thumbnail unless it is there or failed before. `make` gives null to skip it. */
+  const draw = async (
+    hash: string,
+    label: string,
+    make: () => Promise<Uint8Array | null>,
+  ): Promise<void> => {
     if (
-      !isThumbnailHash(target.hash) ||
-      done.has(target.hash) ||
-      (await exists(thumbnailPath(dir, target.hash))) ||
-      (await failedBefore(dir, target.hash))
+      !isThumbnailHash(hash) ||
+      done.has(hash) ||
+      (await exists(thumbnailPath(dir, hash))) ||
+      (await failedBefore(dir, hash))
     ) {
       summary.skipped++;
-      continue;
+      return;
     }
-    done.add(target.hash);
-
+    done.add(hash);
     try {
-      const picture = await embeddedPicture(target);
-      if (picture !== null) {
-        await savePng(dir, target.hash, picture);
-        summary.created++;
-        continue;
-      }
-      const meshes = await loadMeshes(target, maxBytes);
-      if (meshes === null) {
+      const png = await make();
+      if (png === null) {
         summary.skipped++;
-        continue;
+        return;
       }
-      const image = await renderMeshes(meshes);
-      await savePng(dir, target.hash, encodePng(image.width, image.height, image.rgba));
+      await savePng(dir, hash, png);
       summary.created++;
     } catch (error) {
       summary.failed++;
       options.onError?.(
-        `No thumbnail for ${target.path}: ${error instanceof Error ? error.message : String(error)}`,
+        `No thumbnail for ${label}: ${error instanceof Error ? error.message : String(error)}`,
       );
       // A file that can't be read right now is tried again next time. One that
       // is not a model is not.
       if (error instanceof MeshError || (error as { code?: string }).code === undefined) {
-        await writeFile(failedPath(dir, target.hash), `${RENDERER_VERSION}\n`);
+        await writeFile(failedPath(dir, hash), `${RENDERER_VERSION}\n`);
+      }
+    }
+  };
+
+  for (const target of targets) {
+    await draw(target.hash, target.path, async () => {
+      const picture = await targetPicture(target, maxBytes);
+      if (picture !== null) {
+        return picture;
+      }
+      const meshes = await loadMeshes(target, maxBytes);
+      if (meshes === null) {
+        return null;
+      }
+      const image = await renderMeshes(meshes);
+      return encodePng(image.width, image.height, image.rgba);
+    });
+    if (path.extname(target.path).toLowerCase() === '.zip') {
+      for (const piece of drawablePieces(target).slice(0, MAX_PLATE_PIECES)) {
+        await draw(
+          pieceThumbnailHash(target.hash, piece.name),
+          `${target.path} (${piece.name})`,
+          () => piecePng(target, piece, maxBytes),
+        );
       }
     }
   }

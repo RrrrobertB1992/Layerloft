@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isUsablePng, readEmbeddedPicture } from '../src/thumbnails/embedded.js';
 import { generateThumbnails, thumbnailPath } from '../src/thumbnails/generate.js';
+import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
 import { encodePng } from '../src/thumbnails/png.js';
 import { modelXml, TRIANGLE_MESH } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
@@ -39,6 +40,19 @@ function file(name: string, entries: Record<string, string | Buffer>): string {
 }
 
 describe('readEmbeddedPicture', () => {
+  it('reads the picture of a 3MF that is given as bytes', async () => {
+    const picture = png();
+    const bytes = makeZip({
+      '_rels/.rels': rels([OPC, '/Metadata/plate_1.png']),
+      'Metadata/plate_1.png': picture,
+    });
+    expect((await readEmbeddedPicture(bytes))?.equals(picture)).toBe(true);
+  });
+
+  it('rejects bytes that are not a zip', async () => {
+    await expect(readEmbeddedPicture(Buffer.from('not a zip'))).rejects.toThrow();
+  });
+
   it('reads the picture that the package names as its thumbnail', async () => {
     const picture = png();
     const found = await readEmbeddedPicture(
@@ -188,17 +202,62 @@ describe('thumbnails from the picture of a 3MF', () => {
     expect(saved.readUInt32BE(16)).toBe(512);
   });
 
-  it('does not take a picture from a zip that holds 3MF files', async () => {
-    const hash = 'd'.repeat(64);
-    const inner = withPicture(png(64, [10, 200, 10]));
+  const zipWith = (entries: Record<string, Buffer>) => {
     const zipPath = path.join(root, 'z.zip');
-    writeFileSync(zipPath, makeZip({ 'inner.3mf': inner }));
-    const summary = await generateThumbnails(out(), [
-      { hash, path: zipPath, name: 'z.zip', parts: [{ name: 'inner.3mf', size: inner.length }] },
-    ]);
-    // The renderer is used, and a 3MF with no model cannot be drawn.
+    const parts = Object.entries(entries).map(([name, data]) => ({ name, size: data.length }));
+    writeFileSync(zipPath, makeZip(entries));
+    return { hash: 'd'.repeat(64), path: zipPath, name: 'z.zip', parts };
+  };
+  const model = modelXml(
+    `<resources><object id="1">${TRIANGLE_MESH}</object></resources><build><item objectid="1"/></build>`,
+  );
+  const pieceFile = (zipTarget: { hash: string }, name: string) =>
+    thumbnailPath(out(), pieceThumbnailHash(zipTarget.hash, name));
+
+  it('gives a zip that holds a single 3MF the picture of that 3MF, and the piece too', async () => {
+    const picture = png(64, [10, 200, 10]);
+    const zipTarget = zipWith({ 'inner.3mf': withPicture(picture) });
+    const summary = await generateThumbnails(out(), [zipTarget]);
+
+    expect(summary.created).toBe(2);
+    expect(readFileSync(thumbnailPath(out(), zipTarget.hash)).equals(picture)).toBe(true);
+    expect(readFileSync(pieceFile(zipTarget, 'inner.3mf')).equals(picture)).toBe(true);
+  });
+
+  it('gives each 3MF piece its own picture, and draws the zip as a plate', async () => {
+    const green = png(64, [10, 200, 10]);
+    const blue = png(64, [10, 10, 200]);
+    const zipTarget = zipWith({
+      'a.3mf': withPicture(green, { '3D/3dmodel.model': model }),
+      'b.3mf': withPicture(blue, { '3D/3dmodel.model': model }),
+    });
+    await generateThumbnails(out(), [zipTarget]);
+
+    expect(readFileSync(pieceFile(zipTarget, 'a.3mf')).equals(green)).toBe(true);
+    expect(readFileSync(pieceFile(zipTarget, 'b.3mf')).equals(blue)).toBe(true);
+    const plate = readFileSync(thumbnailPath(out(), zipTarget.hash));
+    expect(plate.equals(green) || plate.equals(blue)).toBe(false);
+    expect(plate.readUInt32BE(16)).toBe(512);
+  });
+
+  it('draws a 3MF piece that has no usable picture', async () => {
+    const zipTarget = zipWith({
+      'a.3mf': withPicture(Buffer.from('not a png'), { '3D/3dmodel.model': model }),
+    });
+    await generateThumbnails(out(), [zipTarget]);
+
+    expect(readFileSync(pieceFile(zipTarget, 'a.3mf')).readUInt32BE(16)).toBe(512);
+    expect(readFileSync(thumbnailPath(out(), zipTarget.hash)).readUInt32BE(16)).toBe(512);
+  });
+
+  it('leaves a 3MF piece over the size limit without a thumbnail', async () => {
+    const zipTarget = zipWith({
+      'a.3mf': withPicture(png(), { 'padding.bin': Buffer.alloc(5000) }),
+    });
+    const summary = await generateThumbnails(out(), [zipTarget], { maxBytes: 1000 });
+
     expect(summary.created).toBe(0);
-    expect(existsSync(thumbnailPath(out(), hash))).toBe(false);
+    expect(existsSync(pieceFile(zipTarget, 'a.3mf'))).toBe(false);
   });
 
   it('keeps reporting a 3MF that is not a zip, as before', async () => {

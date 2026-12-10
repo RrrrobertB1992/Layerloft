@@ -38,7 +38,7 @@ describe('demo API', () => {
     const api = createDemoApi();
     const zip = { path: 'samples/parts.zip' } as ModelFile;
 
-    expect(api.partUrl(zip, { id: -10001, name: 'parts/Lid.STL', size: 1 })).toBe(
+    expect(api.partUrl(zip, { id: -10001, name: 'parts/Lid.STL', size: 1, thumbnail: 'x' })).toBe(
       'parts/-10001.stl',
     );
   });
@@ -47,6 +47,13 @@ describe('demo API', () => {
     const api = createDemoApi();
 
     expect(api.thumbnailUrl({ hash: 'abc123' } as Model)).toBe('thumbnails/abc123.png');
+  });
+
+  it('finds the thumbnail of a piece of a zip by its name, next to the page', () => {
+    const api = createDemoApi();
+    const part = { id: 1, name: 'a.stl', size: 1, thumbnail: 'def456' };
+
+    expect(api.partThumbnailUrl(part)).toBe('thumbnails/def456.png');
   });
 
   it('has an empty library and no folders', async () => {

@@ -50,6 +50,7 @@ function model(files: ModelFile[]): Model {
 const fileUrl = (f: ModelFile) => `/api/files/${f.id}/content`;
 const partUrl = (_f: ModelFile, p: ModelPart) => `/api/parts/${p.id}/content`;
 const thumbnailUrl = (m: Model) => `/api/thumbnails/${m.hash}`;
+const partThumbnailUrl = (p: ModelPart) => `/api/thumbnails/${p.thumbnail}`;
 
 function show(files: ModelFile[]) {
   render(
@@ -58,6 +59,7 @@ function show(files: ModelFile[]) {
       fileUrl={fileUrl}
       partUrl={partUrl}
       thumbnailUrl={thumbnailUrl}
+      partThumbnailUrl={partThumbnailUrl}
     />,
   );
 }
@@ -121,6 +123,7 @@ describe('the preview on the model page', () => {
         fileUrl={fileUrl}
         partUrl={partUrl}
         thumbnailUrl={thumbnailUrl}
+        partThumbnailUrl={partThumbnailUrl}
       />,
     );
     await waitFor(() => expect(createViewerScene).toHaveBeenCalled());
@@ -227,11 +230,58 @@ describe('the preview settings', () => {
 function zip(parts: [number, string, number?][], extra: Partial<ModelFile> = {}): ModelFile {
   return file(9, 'puzzle.zip', {
     ...extra,
-    parts: parts.map(([id, name, size]) => ({ id, name, size: size ?? 500 })),
+    parts: parts.map(([id, name, size]) => ({
+      id,
+      name,
+      size: size ?? 500,
+      thumbnail: `thumb${id}`,
+    })),
   });
 }
 
 describe('the pieces of a zip', () => {
+  it('shows a thumbnail of each piece before its name, not of the zip itself', () => {
+    const { container } = render(
+      <ModelPage
+        model={model([
+          zip([
+            [11, 'a.stl'],
+            [12, 'b.3mf'],
+          ]),
+        ])}
+        fileUrl={fileUrl}
+        partUrl={partUrl}
+        thumbnailUrl={thumbnailUrl}
+        partThumbnailUrl={partThumbnailUrl}
+      />,
+    );
+
+    const rows = [...container.querySelectorAll('tr.part-row')];
+    expect(rows.map((row) => row.querySelector('img')?.getAttribute('src'))).toEqual([
+      '/api/thumbnails/thumb11',
+      '/api/thumbnails/thumb12',
+    ]);
+    expect(container.querySelectorAll('tr:not(.part-row) .part-thumb')).toHaveLength(0);
+  });
+
+  it('shows the cube instead where a piece has no thumbnail yet', () => {
+    const { container } = render(
+      <ModelPage
+        model={model([zip([[11, 'a.stl']])])}
+        fileUrl={fileUrl}
+        partUrl={partUrl}
+        thumbnailUrl={thumbnailUrl}
+        partThumbnailUrl={partThumbnailUrl}
+      />,
+    );
+    const image = container.querySelector('tr.part-row img') as HTMLImageElement;
+
+    fireEvent.error(image);
+
+    expect(container.querySelector('tr.part-row img')).toBeNull();
+    expect(container.querySelector('tr.part-row .part-thumb svg')).not.toBeNull();
+  });
+
   it('opens a model that is only a zip with its first viewable piece', async () => {
     show([
       zip([

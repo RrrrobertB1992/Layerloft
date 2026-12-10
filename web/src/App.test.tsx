@@ -108,6 +108,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     fileUrl: (file) => `/files/${file.id}`,
     partUrl: (_file, part) => `/parts/${part.id}`,
     thumbnailUrl: (model) => `/thumbs/${model.hash}`,
+    partThumbnailUrl: (part) => `/thumbs/${part.thumbnail}`,
     ...overrides,
   };
 }
@@ -706,9 +707,9 @@ describe('model page', () => {
         status: 'present',
         missingSince: null,
         parts: [
-          { id: 1, name: 'box_BASE.3mf', size: 24_700_000 },
-          { id: 2, name: 'box_LID.3mf', size: 33_000_000 },
-          { id: 3, name: 'parts/hinge.stl', size: 21_400_000 },
+          { id: 1, name: 'box_BASE.3mf', size: 24_700_000, thumbnail: 't1' },
+          { id: 2, name: 'box_LID.3mf', size: 33_000_000, thumbnail: 't2' },
+          { id: 3, name: 'parts/hinge.stl', size: 21_400_000, thumbnail: 't3' },
         ],
       },
     ],

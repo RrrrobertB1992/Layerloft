@@ -92,12 +92,16 @@ function FileRows({
   selectedKey,
   viewableKeys,
   onView,
+  partThumbnailUrl,
+  retryKey,
 }: {
   model: Model;
   file: ModelFile;
   selectedKey: string | undefined;
   viewableKeys: ReadonlySet<string>;
   onView: (key: string) => void;
+  partThumbnailUrl: (part: ModelPart) => string;
+  retryKey: number;
 }) {
   const missing = file.status === 'missing';
   // A file shows itself; a zip with several pieces shows all of them together.
@@ -130,6 +134,9 @@ function FileRows({
       {file.parts.map((part) => (
         <tr key={part.id} className="part-row">
           <th scope="row" className="cell-name cell-part" title={part.name}>
+            <span className="part-thumb" aria-hidden="true">
+              <Thumbnail url={partThumbnailUrl(part)} retryKey={retryKey} />
+            </span>
             {viewableKeys.has(partKey(part)) ? (
               <button
                 type="button"
@@ -207,12 +214,15 @@ export function ModelPage({
   fileUrl,
   partUrl,
   thumbnailUrl,
+  partThumbnailUrl,
   retryKey = 0,
 }: {
   model: Model | undefined;
   fileUrl: Urls['fileUrl'];
   partUrl: Urls['partUrl'];
   thumbnailUrl: (model: Model) => string;
+  /** Where the thumbnail of a piece of a zip is. */
+  partThumbnailUrl: (part: ModelPart) => string;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -229,6 +239,7 @@ export function ModelPage({
       model={model}
       urls={{ fileUrl, partUrl }}
       thumbnailUrl={thumbnailUrl(model)}
+      partThumbnailUrl={partThumbnailUrl}
       retryKey={retryKey}
     />
   );
@@ -238,11 +249,13 @@ function ModelDetail({
   model,
   urls,
   thumbnailUrl,
+  partThumbnailUrl,
   retryKey,
 }: {
   model: Model;
   urls: Urls;
   thumbnailUrl: string;
+  partThumbnailUrl: (part: ModelPart) => string;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -324,6 +337,8 @@ function ModelDetail({
                 selectedKey={selected?.key}
                 viewableKeys={viewableKeys}
                 onView={setChosenKey}
+                partThumbnailUrl={partThumbnailUrl}
+                retryKey={retryKey}
               />
             ))}
           </tbody>

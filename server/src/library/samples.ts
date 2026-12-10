@@ -7,6 +7,7 @@ import {
   type Model,
   type ModelPart,
 } from '@layerloft/shared';
+import { pieceThumbnailHash } from '../thumbnails/pieceHash.js';
 import { listZipModels } from './zip.js';
 
 /** Sample files can also be zips, for testing zipped models. */
@@ -17,13 +18,21 @@ const SAMPLE_EXTENSIONS = new Set([...DEFAULT_MODEL_EXTENSIONS, ZIP_EXTENSION]);
  * none. Part ids are negative, like sample ids, so they never clash with parts
  * in the library database.
  */
-async function listSampleParts(filePath: string, sampleId: number): Promise<ModelPart[]> {
+async function listSampleParts(
+  filePath: string,
+  fileHash: string,
+  sampleId: number,
+): Promise<ModelPart[]> {
   if (path.extname(filePath).toLowerCase() !== ZIP_EXTENSION) {
     return [];
   }
   try {
     const parts = await listZipModels(filePath);
-    return parts.map((part, position) => ({ id: sampleId * 10_000 - position, ...part }));
+    return parts.map((part, position) => ({
+      id: sampleId * 10_000 - position,
+      ...part,
+      thumbnail: pieceThumbnailHash(fileHash, part.name),
+    }));
   } catch {
     return [];
   }
@@ -58,7 +67,7 @@ export async function listSamples(dir: string): Promise<Model[]> {
       const [info, content] = await Promise.all([stat(filePath), readFile(filePath)]);
       const hash = createHash('sha256').update(content).digest('hex');
       const modified = info.mtime.toISOString();
-      const parts = await listSampleParts(filePath, -(index + 1));
+      const parts = await listSampleParts(filePath, hash, -(index + 1));
       return {
         id: -(index + 1),
         path: filePath,

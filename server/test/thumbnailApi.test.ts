@@ -7,7 +7,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildServer } from '../src/app.js';
 import { openDatabase } from '../src/db/database.js';
+import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
+import type { ModelsResponse, SamplesResponse } from '@layerloft/shared';
 import { boxStl } from './helpers/mesh.js';
+import { makeZip } from './helpers/zip.js';
 
 let app: FastifyInstance;
 let root: string;
@@ -46,6 +49,50 @@ async function addFolderAndScan() {
   await app.inject({ method: 'POST', url: '/api/folders', payload: { path: library } });
   await app.inject({ method: 'POST', url: '/api/scan' });
 }
+
+describe('thumbnails of the pieces of a zip', () => {
+  it('are drawn after a scan, and each piece says which one is its own', async () => {
+    const a = boxStl([10, 10, 10]);
+    const b = boxStl([4, 4, 20]);
+    const zip = makeZip({ 'a.stl': a, 'b.stl': b });
+    writeFileSync(path.join(library, 'pieces.zip'), zip);
+    start();
+
+    await addFolderAndScan();
+
+    const { models } = (
+      await app.inject({ method: 'GET', url: '/api/models' })
+    ).json<ModelsResponse>();
+    const parts = models[0]?.files[0]?.parts ?? [];
+    expect(parts.map((part) => part.thumbnail)).toEqual([
+      pieceThumbnailHash(hashOf(zip), 'a.stl'),
+      pieceThumbnailHash(hashOf(zip), 'b.stl'),
+    ]);
+    for (const part of parts) {
+      await vi.waitFor(() =>
+        expect(existsSync(path.join(thumbnails, `${part.thumbnail}.png`))).toBe(true),
+      );
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/thumbnails/${part.thumbnail}`,
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toBe('image/png');
+    }
+  });
+
+  it('are named in the samples too', async () => {
+    const zip = makeZip({ 'a.stl': boxStl() });
+    writeFileSync(path.join(samples, 'parts.zip'), zip);
+    start();
+
+    const { samples: list } = (
+      await app.inject({ method: 'GET', url: '/api/samples' })
+    ).json<SamplesResponse>();
+
+    expect(list[0]?.files[0]?.parts[0]?.thumbnail).toBe(pieceThumbnailHash(hashOf(zip), 'a.stl'));
+  });
+});
 
 describe('thumbnails after a scan', () => {
   it('are drawn in the background, outside the model folders', async () => {

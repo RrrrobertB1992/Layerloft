@@ -9,6 +9,7 @@ import {
   thumbnailPath,
   type ThumbnailTarget,
 } from '../src/thumbnails/generate.js';
+import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
 import { boxStl } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
 
@@ -165,7 +166,68 @@ describe('generateThumbnails', () => {
       { name: 'b.stl', size: a.length },
     ]);
     const summary = await generateThumbnails(out, [zip], { maxBytes: a.length + 10 });
-    expect(summary.created).toBe(1);
+    // The zip's own picture, and one for each piece.
+    expect(summary.created).toBe(3);
+  });
+
+  it('draws each piece of a zip on its own, named after the zip and the piece', async () => {
+    const a = boxStl([10, 10, 10]);
+    const b = boxStl([30, 5, 5]);
+    const zip = target('pieces.zip', makeZip({ 'a.stl': a, 'sub/b.stl': b, 'readme.txt': 'hi' }), [
+      { name: 'a.stl', size: a.length },
+      { name: 'sub/b.stl', size: b.length },
+    ]);
+    const summary = await generateThumbnails(out, [zip]);
+
+    expect(summary.created).toBe(3);
+    const first = thumbnailPath(out, pieceThumbnailHash(zip.hash, 'a.stl'));
+    const second = thumbnailPath(out, pieceThumbnailHash(zip.hash, 'sub/b.stl'));
+    expect(isPng(first)).toBe(true);
+    expect(isPng(second)).toBe(true);
+    expect(readFileSync(first).equals(readFileSync(second))).toBe(false);
+    // One piece alone looks like that model alone, not like the plate.
+    const alone = target('alone.stl', a);
+    await generateThumbnails(out, [alone]);
+    expect(readFileSync(first).equals(readFileSync(thumbnailPath(out, alone.hash)))).toBe(true);
+  });
+
+  it('does not draw the pieces again, and a bigger limit picks up a piece that was too big', async () => {
+    const a = boxStl([10, 10, 10]);
+    const zip = target('pieces.zip', makeZip({ 'a.stl': a }), [{ name: 'a.stl', size: a.length }]);
+    const small = await generateThumbnails(out, [zip], { maxBytes: a.length - 1 });
+    expect(small.created).toBe(0);
+    const first = await generateThumbnails(out, [zip]);
+    expect(first.created).toBe(2);
+    const again = await generateThumbnails(out, [zip]);
+    expect(again).toEqual({ created: 0, failed: 0, skipped: 2 });
+  });
+
+  it('gives only the first 50 pieces of a zip a thumbnail of their own', async () => {
+    const a = boxStl();
+    const names = Array.from({ length: 52 }, (_, i) => `p${String(i).padStart(2, '0')}.stl`);
+    const zip = target(
+      'many.zip',
+      makeZip(Object.fromEntries(names.map((name) => [name, a]))),
+      names.map((name) => ({ name, size: a.length })),
+    );
+    await generateThumbnails(out, [zip]);
+
+    const has = (name: string) =>
+      existsSync(thumbnailPath(out, pieceThumbnailHash(zip.hash, name)));
+    expect(has('p00.stl')).toBe(true);
+    expect(has('p49.stl')).toBe(true);
+    expect(has('p50.stl')).toBe(false);
+  });
+
+  it('reports a piece that is not a model, and does not try it again', async () => {
+    const zip = target('bad.zip', makeZip({ 'a.stl': 'not a model' }), [
+      { name: 'a.stl', size: 11 },
+    ]);
+    const messages: string[] = [];
+    const summary = await generateThumbnails(out, [zip], { onError: (m) => messages.push(m) });
+    expect(summary.failed).toBe(2);
+    expect(messages.some((message) => message.includes('(a.stl)'))).toBe(true);
+    expect(await generateThumbnails(out, [zip])).toEqual({ created: 0, failed: 0, skipped: 2 });
   });
 
   it('does not draw a zip with nothing it can draw', async () => {
