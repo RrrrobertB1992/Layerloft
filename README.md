@@ -73,6 +73,21 @@ npm run build:demo
 npm run preview -w web -- --outDir dist-demo
 ```
 
+### Hosted demo and pull request previews
+
+The `Demo` workflow (`.github/workflows/demo.yml`) builds the demo and publishes it to the `gh-pages` branch, which GitHub Pages serves:
+
+- `main` is published at `https://<owner>.github.io/<repo>/`.
+- Each pull request from a branch in this repo is published at `https://<owner>.github.io/<repo>/pr/<number>/`, and the workflow posts the link as a comment on the pull request. Pushing to the pull request updates the same preview and the same comment. Closing it removes the preview. Pull requests from forks get no preview.
+
+The build runs the pull request's code with read-only access. A second job with write access never runs that code: it uses the publish scripts from the default branch (`.github/scripts`) and only copies the built files after checking them. Commits on `gh-pages` are normal commits, and the branch is never force-pushed.
+
+One-time setup, by the repository owner:
+
+1. Merge the pull request that adds the workflow. The first run on `main` creates the `gh-pages` branch.
+2. In the repository settings, open Pages, set the source to **Deploy from a branch**, and choose `gh-pages` and `/ (root)`.
+3. Check that Settings, Actions, General, Workflow permissions does not block the workflow from asking for `contents: write` and `pull-requests: write` (the workflow requests them itself, but an organization or repository policy that is set to read-only for all workflows can override that).
+
 ## How the library works
 
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
