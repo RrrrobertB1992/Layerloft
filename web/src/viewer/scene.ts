@@ -86,10 +86,12 @@ export function createViewerScene(container: HTMLElement, object: Object3D): Vie
       object.traverse((child) => {
         const mesh = child as Partial<{
           geometry: { dispose(): void };
-          material: { dispose(): void };
+          material: { dispose(): void } | { dispose(): void }[];
         }>;
         mesh.geometry?.dispose();
-        mesh.material?.dispose();
+        for (const material of [mesh.material ?? []].flat()) {
+          material.dispose();
+        }
       });
       renderer.dispose();
       renderer.domElement.remove();

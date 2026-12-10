@@ -1,9 +1,35 @@
 import { BufferGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import type { ViewableFormat } from './formats';
 
 const NO_SHAPE = 'This file has no shape to show.';
+const TOO_BIG = 'This file is too big to preview. It expands to more than';
+
+/** A 3MF is a zip. It is refused if it would unpack to more than this, so a small file can't freeze the page. */
+export const MAX_UNPACKED_MB = 500;
+const MAX_ENTRIES = 5000;
+
+/**
+ * Adds up what a zip would unpack to, from its table of contents alone,
+ * without unpacking anything. Throws if it is more than `maxBytes`.
+ */
+export function checkUnpackedSize(data: ArrayBuffer, maxBytes = MAX_UNPACKED_MB * 1024 * 1024) {
+  let total = 0;
+  let entries = 0;
+  unzipSync(new Uint8Array(data), {
+    filter(file) {
+      total += file.originalSize;
+      entries += 1;
+      return false;
+    },
+  });
+  if (total > maxBytes || entries > MAX_ENTRIES) {
+    throw new Error(`${TOO_BIG} ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+  }
+}
 
 function material(): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: 0xb8c4d6, roughness: 0.55, metalness: 0.1 });
@@ -36,6 +62,29 @@ export async function loadModelObject(
       return new Mesh(geometry, material());
     }
 
+    if (format === '3mf') {
+      const data = await response.arrayBuffer();
+      checkUnpackedSize(data);
+      // The loader keeps the colors and materials of the file.
+      const group = new ThreeMFLoader().parse(data);
+      let found = 0;
+      group.traverse((child) => {
+        if (child instanceof Mesh) {
+          const geometry = child.geometry as BufferGeometry;
+          if (hasPoints(geometry)) {
+            found += 1;
+          }
+          if (geometry.getAttribute('normal') === undefined) {
+            geometry.computeVertexNormals();
+          }
+        }
+      });
+      if (found === 0) {
+        throw new Error(NO_SHAPE);
+      }
+      return group;
+    }
+
     const group = new OBJLoader().parse(await response.text());
     let triangles = 0;
     group.traverse((child) => {
@@ -55,7 +104,10 @@ export async function loadModelObject(
     }
     return group;
   } catch (error) {
-    if (error instanceof Error && error.message === NO_SHAPE) {
+    if (
+      error instanceof Error &&
+      (error.message === NO_SHAPE || error.message.startsWith(TOO_BIG))
+    ) {
       throw error;
     }
     throw new Error('This file couldn’t be read as a 3D model.', { cause: error });

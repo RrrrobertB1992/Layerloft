@@ -1,6 +1,7 @@
 import { Mesh, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadModelObject } from './loadModel';
+import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { checkUnpackedSize, loadModelObject } from './loadModel';
 
 const ASCII_STL = `solid tri
 facet normal 0 0 1
@@ -24,6 +25,47 @@ function binaryStl(triangles: number): ArrayBuffer {
   }
   return buffer;
 }
+
+function threeMf(modelXml: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(
+    zipSync({
+      '[Content_Types].xml': strToU8(
+        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
+      ),
+      '_rels/.rels': strToU8(
+        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
+      ),
+      '3D/3dmodel.model': strToU8(modelXml),
+    }),
+  );
+}
+
+const CORE = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02';
+
+const RED_TETRAHEDRON = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="${CORE}">
+ <resources>
+  <basematerials id="2"><base name="red" displaycolor="#FF0000FF"/></basematerials>
+  <object id="1" type="model" pid="2" pindex="0">
+   <mesh>
+    <vertices>
+     <vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/>
+    </vertices>
+    <triangles>
+     <triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/>
+     <triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/>
+    </triangles>
+   </mesh>
+  </object>
+ </resources>
+ <build><item objectid="1"/></build>
+</model>`;
+
+const NO_MESH = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="${CORE}"><resources/><build/></model>`;
 
 function respond(body: BodyInit, status = 200) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status })));
@@ -65,6 +107,28 @@ describe('loadModelObject', () => {
     expect(mesh?.geometry.getAttribute('normal')).toBeDefined();
   });
 
+  it('loads a 3MF, and keeps the color it has', async () => {
+    respond(threeMf(RED_TETRAHEDRON));
+    const object = await loadModelObject('/cone.3mf', '3mf');
+    const [mesh] = meshes(object);
+    expect(mesh?.geometry.getAttribute('position').count).toBe(12);
+    const material = (Array.isArray(mesh?.material) ? mesh?.material[0] : mesh?.material) as
+      { color: { r: number; g: number; b: number } } | undefined;
+    expect(material?.color.r).toBeGreaterThan(0.5);
+    expect(material?.color.g).toBeLessThan(0.1);
+    expect(material?.color.b).toBeLessThan(0.1);
+  });
+
+  it('says so when a 3MF has no shape', async () => {
+    respond(threeMf(NO_MESH));
+    await expect(loadModelObject('/x.3mf', '3mf')).rejects.toThrow(/no shape|couldn’t be read/);
+  });
+
+  it('says so when a 3MF is not a zip', async () => {
+    respond(new Uint8Array([1, 2, 3, 4, 5]));
+    await expect(loadModelObject('/x.3mf', '3mf')).rejects.toThrow(/no shape|couldn’t be read/);
+  });
+
   it('asks only for the url it was given, and passes the abort signal on', async () => {
     respond(ASCII_STL);
     const controller = new AbortController();
@@ -92,5 +156,34 @@ describe('loadModelObject', () => {
   it('passes on a network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     await expect(loadModelObject('/x.stl', 'stl')).rejects.toThrow('Failed to fetch');
+  });
+});
+
+describe('checkUnpackedSize', () => {
+  function zipOf(bytes: number): ArrayBuffer {
+    const zipped = zipSync({ 'big.bin': new Uint8Array(bytes) });
+    return zipped.buffer.slice(
+      zipped.byteOffset,
+      zipped.byteOffset + zipped.byteLength,
+    ) as ArrayBuffer;
+  }
+
+  it('lets a zip through when it unpacks to less than the limit', () => {
+    expect(() => checkUnpackedSize(zipOf(5000), 6000)).not.toThrow();
+  });
+
+  it('refuses a small zip that unpacks to more than the limit, without unpacking it', () => {
+    const data = zipOf(5_000_000);
+    expect(data.byteLength).toBeLessThan(10_000);
+    expect(() => checkUnpackedSize(data, 1_000_000)).toThrow('too big to preview');
+  });
+
+  it('is applied to a 3MF before it is loaded', async () => {
+    const entries: Record<string, Uint8Array> = {};
+    for (let index = 0; index < 5001; index += 1) {
+      entries[`part${index}.txt`] = new Uint8Array(1);
+    }
+    respond(new Uint8Array(zipSync(entries)));
+    await expect(loadModelObject('/x.3mf', '3mf')).rejects.toThrow('too big to preview');
   });
 });
