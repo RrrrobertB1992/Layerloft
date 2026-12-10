@@ -237,6 +237,12 @@ export function listFileRecords(db: Db): FileRecord[] {
   return rows.map(toFile);
 }
 
+/** One file of a model, by its id, or null if the library has no such file. */
+export function getFileRecord(db: Db, id: number): FileRecord | null {
+  const row = db.prepare('SELECT * FROM model_files WHERE id = ?').get(id) as FileRow | undefined;
+  return row === undefined ? null : toFile(row);
+}
+
 export function listModels(db: Db, status?: ModelStatus): Model[] {
   const rows = (
     status === undefined

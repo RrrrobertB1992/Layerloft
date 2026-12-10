@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ViewableFormat } from '../viewer/formats';
+import { loadModelObject } from '../viewer/loadModel';
+import { createViewerScene, type ViewerScene } from '../viewer/scene';
+
+type ViewerState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
+
+/**
+ * The 3D preview of one model file. It is loaded on demand (see ModelPage), so
+ * three.js is only downloaded when a preview is opened.
+ */
+export default function ModelViewer({
+  url,
+  format,
+  label,
+}: {
+  url: string;
+  format: ViewableFormat;
+  label: string;
+}) {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<ViewerScene | null>(null);
+  const [state, setState] = useState<ViewerState>({ kind: 'loading' });
+
+  useEffect(() => {
+    const container = canvasRef.current;
+    if (container === null) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    setState({ kind: 'loading' });
+
+    loadModelObject(url, format, controller.signal)
+      .then((object) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        try {
+          sceneRef.current = createViewerScene(container, object);
+          setState({ kind: 'ready' });
+        } catch {
+          setState({ kind: 'error', message: 'This browser can’t show 3D previews.' });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setState({
+            kind: 'error',
+            message: error instanceof Error ? error.message : 'The preview couldn’t be shown.',
+          });
+        }
+      });
+
+    return () => {
+      controller.abort();
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+    };
+  }, [url, format]);
+
+  return (
+    <div className="viewer">
+      <div className="viewer-bar">
+        <span className="viewer-label">Viewing {label}</span>
+        <button
+          type="button"
+          disabled={state.kind !== 'ready'}
+          onClick={() => sceneRef.current?.reset()}
+        >
+          Reset view
+        </button>
+      </div>
+      <div className="viewer-stage">
+        <div
+          ref={canvasRef}
+          className="viewer-canvas"
+          tabIndex={0}
+          role="group"
+          aria-label={`3D preview of ${label}`}
+        />
+        {state.kind === 'loading' && (
+          <p className="viewer-overlay" role="status">
+            Loading the preview…
+          </p>
+        )}
+        {state.kind === 'error' && (
+          <p className="viewer-overlay viewer-error" role="alert">
+            {state.message}
+          </p>
+        )}
+      </div>
+      <p className="viewer-help">Drag to turn, scroll to zoom, right-drag to pan.</p>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import type { Model } from '@layerloft/shared';
+import type { Model, ModelFile } from '@layerloft/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDemoApi } from './demoApi';
 
@@ -24,6 +24,14 @@ describe('demo API', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('./data.json');
+  });
+
+  it('loads a file from the sample files next to the page', () => {
+    const api = createDemoApi();
+
+    expect(api.fileUrl({ path: 'samples/traffic-cone.stl' } as ModelFile)).toBe(
+      'samples/traffic-cone.stl',
+    );
   });
 
   it('has an empty library and no folders', async () => {

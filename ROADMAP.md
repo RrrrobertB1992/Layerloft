@@ -125,18 +125,18 @@ The rest can be done in any order.
 
 ## 8. 3D viewing
 
-- [ ] In-browser viewer with three.js
-  - [ ] STL
-  - [ ] OBJ
+- [~] In-browser viewer with three.js. On the model detail page. Files over a size limit (25 MB by default) ask before loading, and the limit and an on/off switch are in Settings, saved in the browser.
+  - [x] STL
+  - [x] OBJ
   - [ ] 3MF, including its colors
   - [ ] STEP (harder, needs a converter)
-  - [ ] Orbit, zoom, pan, reset view
+  - [x] Orbit, zoom, pan, reset view
 - [ ] Thumbnails
   - [ ] Use the preview image stored inside a 3MF when there is one
   - [ ] Render the others, on the server or in the browser
   - [ ] Use an image inside a zip as the thumbnail (owner). Needs a zip-reading step that can pull one entry out, and the scanner to record which entries are images.
   - [ ] Cache thumbnails outside the model folders
-- [ ] Viewer for each piece of a multi-part model (needs area 3)
+- [ ] Viewer for each piece of a multi-part model, the pieces inside a zip. Needs the server to pull one entry out of a zip, without writing it to disk.
 - [ ] Measuring tool (idea)
 - [ ] Wireframe and overhang views (idea)
 - [ ] Check the model against your printer's bed size (idea)

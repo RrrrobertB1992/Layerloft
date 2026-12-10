@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
-import { readdir, stat } from 'node:fs/promises';
+import { lstat, readdir, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -26,6 +26,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db/database.js';
 import {
   addFolder,
+  folderCovers,
+  getFileRecord,
   listFolderSummaries,
   listFolders,
   listModels,
@@ -367,6 +369,66 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     },
     async (request): Promise<ModelsResponse> => {
       return { models: listModels(db, request.query.status) };
+    },
+  );
+
+  /**
+   * The bytes of one model file, for the viewer in the browser. Only a file id
+   * that the library knows is served, never a path from the request, and only
+   * while the file is still where the scan found it. The file is only read.
+   */
+  app.get<{ Params: { id: number } }>(
+    '/api/files/:id/content',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'integer' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params;
+      let filePath: string | undefined;
+
+      if (id < 0) {
+        // A sample file, from the samples folder.
+        if (options.samplesDir !== undefined) {
+          samples ??= listSamples(options.samplesDir);
+          for (const model of await samples) {
+            filePath ??= model.files.find((file) => file.id === id)?.path;
+          }
+        }
+      } else {
+        const record = getFileRecord(db, id);
+        if (record !== null && record.status === 'present') {
+          const covered = listFolders(db).some((folder) => folderCovers(folder, record.path));
+          filePath = covered ? record.path : undefined;
+        }
+      }
+
+      if (filePath === undefined) {
+        return reply.code(404).send({ error: 'that file is not in the library' });
+      }
+
+      let info;
+      try {
+        info = await lstat(filePath);
+      } catch {
+        return reply.code(404).send({ error: 'the file is no longer there' });
+      }
+      if (!info.isFile()) {
+        // A symbolic link, or something that is not a file, is never served.
+        return reply.code(404).send({ error: 'the file is no longer there' });
+      }
+
+      return reply
+        .header('Content-Type', 'application/octet-stream')
+        .header('Content-Length', info.size)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'no-cache')
+        .send(createReadStream(filePath));
     },
   );
 
