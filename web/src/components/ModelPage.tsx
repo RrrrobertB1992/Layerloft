@@ -27,6 +27,8 @@ interface PreviewItem {
   /** `f<id>` for a file, `p<id>` for a piece of a zip, `z<id>` for all the pieces of a zip. */
   key: string;
   name: string;
+  /** True for all the pieces of a zip together. It is only shown when it is chosen. */
+  together?: true;
   /** What has to be loaded for this, added up. */
   size: number;
   sources: ViewerSource[];
@@ -73,6 +75,7 @@ function previewItems(model: Model, urls: Urls): PreviewItem[] {
       // The zip itself shows all of its pieces together, on a plate.
       items.push({
         key: plateKey(file),
+        together: true,
         name: `all ${pieces.length} pieces of ${file.name}`,
         size: pieces.reduce((total, piece) => total + piece.size, 0),
         sources: pieces.flatMap((piece) => piece.sources),
@@ -223,7 +226,9 @@ function ModelDetail({ model, urls }: { model: Model; urls: Urls }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const items = previewItems(model, urls);
   const viewableKeys = new Set(items.map((item) => item.key));
-  const selected = items.find((item) => item.key === chosenKey) ?? items[0];
+  // Until something is chosen, the first file or piece is shown, not all the pieces together.
+  const selected =
+    items.find((item) => item.key === chosenKey) ?? items.find((item) => item.together !== true);
 
   const missing = missingLabel(model);
   const isSample = model.source === 'sample';
