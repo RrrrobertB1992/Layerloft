@@ -24,6 +24,22 @@ interface Placed {
 type Vec = [number, number, number];
 
 const SAMPLES = 2;
+
+// The look of OrcaSlicer's plate pictures, so a model looks the same here as in
+// the slicer: the same corner (from the front left, 45° up), the same two
+// lights, which stay fixed to the camera (x right, y up, z towards the viewer).
+const TO_CAMERA: Vec = [-0.5, -0.5, Math.SQRT1_2];
+const TOP_LIGHT: Vec = [-0.4574957, 0.4574957, 0.7624929];
+const FRONT_LIGHT: Vec = [0.6985074, 0.1397015, 0.6985074];
+const AMBIENT = 0.3;
+const TOP_DIFFUSE = 0.8 * 0.6;
+const TOP_SPECULAR = 0.125 * 0.6;
+const SHININESS = 20;
+const FRONT_DIFFUSE = 0.3 * 0.6;
+/** Added to the light of every color. */
+const EMISSION = 0.1;
+/** Colors that are almost black are lifted to this (out of 255), or shading would not show. */
+const BLACK_LIMIT = 51;
 const PLATE_COLOR: Vec = [0x6b, 0x76, 0x86];
 /** The triangles that are drawn before the loop gives the server a break. */
 const BATCH = 20_000;
@@ -117,11 +133,28 @@ function arrange(meshes: Mesh[]): Placed[] {
   return placed;
 }
 
+/** The color of a surface with this normal (seen from the camera) in this color. */
+function shade(normal: Vec, color: Vec): Vec {
+  const dark = color.every((channel) => channel < BLACK_LIMIT);
+  const top = dot(normal, TOP_LIGHT);
+  const intensity =
+    AMBIENT +
+    Math.max(top, 0) * TOP_DIFFUSE +
+    Math.max(dot(normal, FRONT_LIGHT), 0) * FRONT_DIFFUSE;
+  // The shine of the top light, seen straight on, as the camera has no perspective:
+  // the z of the light mirrored in the surface.
+  const mirrored = 2 * top * normal[2] - TOP_LIGHT[2];
+  const specular = TOP_SPECULAR * Math.max(mirrored, 0) ** SHININESS * 255;
+  return color.map((channel) =>
+    Math.min(255, (dark ? BLACK_LIMIT : channel) * (intensity + EMISSION) + specular),
+  ) as Vec;
+}
+
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
- * Draws the meshes from the same corner as the 3D viewer starts from (Z is
- * up), lit from the camera's side, with a depth buffer. It does the work in
+ * Draws the meshes the way OrcaSlicer draws its plate pictures: from the front
+ * left and 45° up (Z is up), with its two camera-fixed lights, and with a depth buffer. It does the work in
  * plain code, so it needs no graphics card, and it gives the rest of the
  * server a turn every few thousand triangles.
  */
@@ -142,15 +175,10 @@ export async function renderMeshes(meshes: Mesh[], options: RenderOptions = {}):
   }
   const center: Vec = [0, 1, 2].map((k) => ((min[k] as number) + (max[k] as number)) / 2) as Vec;
 
-  // Camera: looks at the middle from the side the viewer starts on.
-  const toCamera = normalize([1, -1.3, 0.8]);
+  // Camera: looks at the middle from the corner OrcaSlicer's plate view uses.
+  const toCamera = TO_CAMERA;
   const right = normalize(cross([0, 0, 1], toCamera));
   const up = cross(toCamera, right);
-  const light = normalize([
-    toCamera[0] + up[0] * 0.6 + right[0] * 0.4,
-    toCamera[1] + up[1] * 0.6 + right[1] * 0.4,
-    toCamera[2] + up[2] * 0.6 + right[2] * 0.4,
-  ]);
 
   let left = Infinity;
   let rightEdge = -Infinity;
@@ -165,7 +193,7 @@ export async function renderMeshes(meshes: Mesh[], options: RenderOptions = {}):
     top = Math.max(top, dot(rel, up));
   }
   const width = size * SAMPLES;
-  const scale = (width * 0.9) / Math.max(rightEdge - left, top - bottom, 1e-9);
+  const scale = (width * 0.96) / Math.max(rightEdge - left, top - bottom, 1e-9);
   const offsetX = width / 2 - ((left + rightEdge) / 2) * scale;
   const offsetY = width / 2 + ((bottom + top) / 2) * scale;
 
@@ -210,10 +238,17 @@ export async function renderMeshes(meshes: Mesh[], options: RenderOptions = {}):
           [wc[0] - wa[0], wc[1] - wa[1], wc[2] - wa[2]],
         ),
       );
-      const shade = 0.35 + 0.65 * Math.abs(dot(normal, light));
-      const r = Math.min(255, (mesh.colors[t * 3] as number) * shade);
-      const g = Math.min(255, (mesh.colors[t * 3 + 1] as number) * shade);
-      const bl = Math.min(255, (mesh.colors[t * 3 + 2] as number) * shade);
+      // Faces turned away are lit as if the other way round, for meshes that are inside out.
+      const facing = dot(normal, toCamera) < 0 ? -1 : 1;
+      const lit = shade(
+        [facing * dot(normal, right), facing * dot(normal, up), facing * dot(normal, toCamera)],
+        [
+          mesh.colors[t * 3] as number,
+          mesh.colors[t * 3 + 1] as number,
+          mesh.colors[t * 3 + 2] as number,
+        ],
+      );
+      const [r, g, bl] = lit;
 
       const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
       const x1 = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])));

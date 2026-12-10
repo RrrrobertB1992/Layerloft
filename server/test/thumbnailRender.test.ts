@@ -60,7 +60,7 @@ describe('renderMeshes', () => {
     expect(small).toEqual(big);
   });
 
-  it('uses the colors of the mesh, lit from one side', async () => {
+  it('uses the colors of the mesh, lit from above', async () => {
     const image = await renderMeshes([box(undefined, [255, 0, 0])], { size: 64 });
     const [r, g, b] = pixel(image, 32, 32) as [number, number, number];
     expect(r).toBeGreaterThan(80);
@@ -80,6 +80,33 @@ describe('renderMeshes', () => {
       }
     }
     expect(shades.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('lights a box the way OrcaSlicer does', async () => {
+    // These are the colors in the picture OrcaSlicer saved of a box with this color (#75787B).
+    const image = await renderMeshes([box(undefined, [0x75, 0x78, 0x7b])], { size: 64 });
+    const found = (expected: number[]) => {
+      for (let i = 0; i < image.rgba.length; i += 4) {
+        if (
+          image.rgba[i + 3] === 255 &&
+          expected.every((value, k) => Math.abs((image.rgba[i + k] as number) - value) <= 1)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+    expect(found([108, 110, 113])).toBe(true); // top
+    expect(found([74, 75, 77])).toBe(true); // left
+    expect(found([63, 65, 66])).toBe(true); // front
+  });
+
+  it('keeps a black model from drawing as a flat black shape', async () => {
+    const image = await renderMeshes([box(undefined, [8, 0, 3])], { size: 64 });
+    const [r, g, b] = pixel(image, 32, 32) as [number, number, number];
+    expect(Math.min(r, g, b)).toBeGreaterThan(20);
+    expect(r).toBe(g);
+    expect(g).toBe(b);
   });
 
   it('puts several meshes side by side on a plate', async () => {
@@ -103,9 +130,9 @@ describe('renderMeshes', () => {
   });
 
   it('hides what is behind', async () => {
-    // Red on the faces the camera sees, green on the three it can't see.
+    // Red on the faces the camera sees (top, front and left), green on the three it can't see.
     const mesh = parseStl(boxStl());
-    const visible = new Set([2, 3, 4, 5, 10, 11]);
+    const visible = new Set([2, 3, 4, 5, 8, 9]);
     for (let t = 0; t < 12; t++) {
       mesh.colors.set(visible.has(t) ? [255, 0, 0] : [0, 255, 0], t * 3);
     }
