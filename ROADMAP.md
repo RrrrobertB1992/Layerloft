@@ -169,6 +169,7 @@ The rest can be done in any order.
 ## 12. Running and sharing
 
 - [x] One command to build and start everything: `./start.sh`
+- [x] One command to update to the latest main, or to try a pull request: `./update.sh [number]`
 - [x] The server serves the built UI
 - [ ] Dockerfile, plus a compose example with the library folders mounted read-only
 - [x] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off

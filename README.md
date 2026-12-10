@@ -14,6 +14,16 @@ Requires Node.js 22.12 or newer. One command builds and starts everything:
 
 Then open http://127.0.0.1:3000. Press Ctrl+C to stop. The first run installs the dependencies, so it takes a little longer.
 
+To update your copy, or to try a pull request before it is merged:
+
+```sh
+./update.sh              # the latest main
+./update.sh 25           # pull request #25 (back to main with ./update.sh)
+./update.sh 25 --start   # update, then start it
+```
+
+It needs your copy to be a git clone. Your own commits and your data folder are never touched. Uncommitted changes to tracked files are put aside with `git stash`, and the script tells you how to get them back. It does not install anything: `./start.sh` installs what changed the next time you start it.
+
 Until you add a folder, the library shows a few sample models (see `samples/`) so there is something to look at. Once your own models are scanned, the samples hide. A **Show samples** switch brings them back.
 
 To add a folder of your own models, select **Settings** in the header, then **Add folder**. Browse the server's folders or type a path, choose whether to include subfolders, and add it. Each folder has an **Auto-scan** switch, on by default. While it is on, Layerloft watches the folder and updates the library a couple of seconds after files are added, changed, moved, renamed, or deleted, and the page updates by itself. While it is off, the folder only updates when you press **Scan now**, which always scans every folder. You can remove a folder from the same page: Layerloft stops watching it and removes its models from the library, and your files are not touched. The **Show samples** switch is on that page too.
