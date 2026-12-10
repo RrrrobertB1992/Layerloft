@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
+    "export-demo-data": "tsx scripts/export-demo-data.ts",
     "test": "vitest run"
   },
   "dependencies": {

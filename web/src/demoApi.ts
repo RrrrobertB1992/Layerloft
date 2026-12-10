@@ -1,0 +1,44 @@
+import type { Model, SamplesResponse } from '@layerloft/shared';
+import type { LibraryApi } from './api';
+
+const NOT_IN_DEMO = 'This is not available in the demo.';
+
+function unavailable(): Promise<never> {
+  return Promise.reject(new Error(NOT_IN_DEMO));
+}
+
+/**
+ * The library for the static demo. It has no server and no library of its own,
+ * only the sample models, read from `demo-data.json` next to the page. Nothing
+ * is saved anywhere, and nothing is sent anywhere except that one file request.
+ */
+export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
+  let samples: Promise<Model[]> | undefined;
+
+  async function loadSamples(): Promise<Model[]> {
+    const response = await fetch(dataUrl);
+    if (!response.ok) {
+      throw new Error(`The demo data could not be loaded (status ${response.status}).`);
+    }
+    return ((await response.json()) as SamplesResponse).samples;
+  }
+
+  return {
+    listModels: () => Promise.resolve([]),
+    listSamples: () => {
+      samples ??= loadSamples();
+      // Try again next time if loading failed.
+      samples.catch(() => {
+        samples = undefined;
+      });
+      return samples;
+    },
+    scan: unavailable,
+    listFolders: () => Promise.resolve([]),
+    addFolder: unavailable,
+    removeFolder: unavailable,
+    browse: unavailable,
+    setFolderAutoScan: unavailable,
+    subscribe: () => () => undefined,
+  };
+}

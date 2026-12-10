@@ -16,6 +16,9 @@
   --error-bg: #fdeaea;
   --error-border: #efb4b4;
   --error-text: #8c1d1d;
+  --info-bg: #e8f0fe;
+  --info-border: #b6cdf7;
+  --info-text: #1c4a9a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -34,6 +37,9 @@
     --error-bg: #3a1c1c;
     --error-border: #7a3535;
     --error-text: #ffb4b4;
+    --info-bg: #1b2a45;
+    --info-border: #34528a;
+    --info-text: #a9c6ff;
   }
 }
 
@@ -665,4 +671,21 @@ input[type='text'] {
   margin-left: 0.5rem;
   font-size: 0.75rem;
   font-weight: 400;
+}
+
+.demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--info-bg);
+  border-bottom: 1px solid var(--info-border);
+  color: var(--info-text);
+  font-size: 0.8125rem;
+}
+
+.demo-banner svg {
+  flex: none;
 }

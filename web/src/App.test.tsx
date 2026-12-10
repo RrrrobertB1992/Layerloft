@@ -2,6 +2,7 @@ import type { BrowseResponse, Folder, FolderSummary, Model, ScanSummary } from '
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { DemoBanner } from './components/DemoNotes';
 import type { LibraryApi } from './api';
 
 function model(overrides: Partial<Model> & Pick<Model, 'id' | 'name'>): Model {
@@ -844,5 +845,66 @@ describe('model page', () => {
     goTo('#/model/not-a-number');
     expect(screen.queryByRole('heading', { name: 'benchy.stl' })).toBeNull();
     expect(screen.getByRole('link', { name: 'benchy.stl' })).toBeTruthy();
+  });
+});
+
+describe('demo mode', () => {
+  const sampleCone = model({
+    id: -1,
+    name: 'traffic-cone.stl',
+    source: 'sample',
+    path: 'samples/traffic-cone.stl',
+  });
+
+  function demoApi(): LibraryApi {
+    return fakeApi({
+      listModels: vi.fn().mockResolvedValue([]),
+      listSamples: vi.fn().mockResolvedValue([sampleCone]),
+    });
+  }
+
+  it('shows the samples, without a Scan now button or the add-a-folder hint', async () => {
+    render(<App api={demoApi()} demo />);
+
+    expect(await screen.findByRole('link', { name: 'traffic-cone.stl' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Scan now/ })).toBeNull();
+    expect(screen.queryByText(/Add a watched folder/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();
+  });
+
+  it('replaces the folder settings with a note', async () => {
+    const api = demoApi();
+    window.location.hash = '#/settings';
+    render(<App api={api} demo />);
+
+    expect(await screen.findByText(/Watched folders aren’t available in the demo/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Add folder/ })).toBeNull();
+    expect(screen.queryByLabelText('Show samples')).toBeNull();
+    expect(api.listFolders).not.toHaveBeenCalled();
+  });
+
+  it('opens a sample, and goes back to the library', async () => {
+    render(<App api={demoApi()} demo />);
+    await screen.findByRole('link', { name: 'traffic-cone.stl' });
+
+    goTo('#/model/-1');
+
+    expect(screen.getByRole('heading', { name: /traffic-cone\.stl/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '← Library' }).getAttribute('href')).toBe('#/');
+  });
+
+  it('keeps the Scan now button and the hint outside the demo', async () => {
+    render(<App api={demoApi()} />);
+
+    expect(await screen.findByRole('button', { name: 'Scan now' })).toBeTruthy();
+    expect(screen.getByText(/Add a watched folder/)).toBeTruthy();
+  });
+
+  it('has a banner that says it is read-only', () => {
+    render(<DemoBanner />);
+
+    expect(screen.getByRole('note').textContent).toBe(
+      'Demo: read-only, nothing is saved. These are the sample models.',
+    );
   });
 });

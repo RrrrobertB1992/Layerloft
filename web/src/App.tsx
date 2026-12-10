@@ -1,6 +1,7 @@
 import { APP_NAME, type Model, type ScanSummary } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from './api';
+import { DemoSettings } from './components/DemoNotes';
 import { EmptyState, type EmptyKind } from './components/EmptyState';
 import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
@@ -70,7 +71,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function App({ api }: { api: LibraryApi }) {
+export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [samples, setSamples] = useState<Model[]>([]);
   const [showSamples, setShowSamples] = useState(readStoredShowSamples);
@@ -196,9 +197,11 @@ export function App({ api }: { api: LibraryApi }) {
               Scan finished: {summarizeScan(lastScan)}
             </span>
           )}
-          <button type="button" onClick={() => void runScan()} disabled={scanning}>
-            {scanning ? 'Scanning…' : 'Scan now'}
-          </button>
+          {!demo && (
+            <button type="button" onClick={() => void runScan()} disabled={scanning}>
+              {scanning ? 'Scanning…' : 'Scan now'}
+            </button>
+          )}
           {inSettings ? (
             <a className="button-link" href="#/">
               Library
@@ -246,7 +249,9 @@ export function App({ api }: { api: LibraryApi }) {
         </p>
       )}
 
-      {inSettings && (
+      {inSettings && demo && <DemoSettings />}
+
+      {inSettings && !demo && (
         <SettingsPage
           api={api}
           hasSamples={samples.length > 0}
@@ -294,7 +299,7 @@ export function App({ api }: { api: LibraryApi }) {
             </div>
           </div>
 
-          {onlySamples && (
+          {onlySamples && !demo && (
             <p className="notice notice-info">
               These are sample models. Add a watched folder in Settings and scan, and your own
               models will appear here instead.

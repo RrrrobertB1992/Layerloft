@@ -170,8 +170,10 @@ The rest can be done in any order.
 - [x] The server serves the built UI
 - [ ] Dockerfile, plus a compose example with the library folders mounted read-only
 - [ ] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off
-  - [ ] A static data adapter for the web app (the UI already talks to the data through one interface)
+  - [~] A static data adapter for the web app (the UI already talks to the data through one interface). `npm run build:demo` builds it, with the sample files, a banner, and no scan or folder settings.
   - [ ] Build and deploy the demo from CI
+  - [ ] A preview of each open PR at its own address, with a link posted on the PR (owner). Only for PRs from branches in this repo. Needs the deploy above, and GitHub Pages set to deploy from the `gh-pages` branch (owner action in GitHub settings).
+  - [ ] Temporary but fully working mode (owner, undecided): pick your own files in the browser and use the app with nothing uploaded or saved. Needs browser versions of the scanner, hashing, and zip reading. Decision: whether to build it, once the demo and previews work.
 - [ ] Installable phone web app, or PWA (idea)
 - [ ] Native Android app. Decision: whether the PWA is enough.
 
