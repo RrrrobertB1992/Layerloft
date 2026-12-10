@@ -136,7 +136,7 @@ The rest can be done in any order.
   - [ ] Render the others, on the server or in the browser
   - [ ] Use an image inside a zip as the thumbnail (owner). The zip-reading step that pulls one entry out now exists (`openZipModelEntry`). The scanner still has to record which entries are images.
   - [ ] Cache thumbnails outside the model folders
-- [x] Viewer for each piece of a multi-part model, the pieces inside a zip. One piece at a time, selected from the file list. The server unpacks only that entry, in memory (`GET /api/parts/:id/content`). Idea for later: show all pieces together.
+- [x] Viewer for each piece of a multi-part model, the pieces inside a zip. Select one piece from the file list, or select the zip to see all its pieces together on a plate (up to 50 pieces). The server unpacks only the entry asked for, in memory (`GET /api/parts/:id/content`).
 - [ ] Measuring tool (idea)
 - [ ] Wireframe and overhang views (idea)
 - [ ] Check the model against your printer's bed size (idea)
@@ -169,10 +169,10 @@ The rest can be done in any order.
 - [x] One command to build and start everything: `./start.sh`
 - [x] The server serves the built UI
 - [ ] Dockerfile, plus a compose example with the library folders mounted read-only
-- [ ] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off
+- [x] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off
   - [x] A static data adapter for the web app (the UI already talks to the data through one interface). `npm run build:demo` builds it, with the sample files, a banner, and no scan or folder settings.
   - [x] Build and deploy the demo from CI (`.github/workflows/demo.yml`; CI also checks that the demo builds)
-  - [x] A preview of each open PR at its own address, with a link posted on the PR. Only for PRs from branches in this repo. Still to do by the owner: set GitHub Pages to deploy from the `gh-pages` branch (see the README).
+  - [x] A preview of each open PR at its own address, with a link posted on the PR. Only for PRs from branches in this repo. Needs GitHub Pages set to deploy from the `gh-pages` branch (see the README), which is done.
   - [ ] Temporary but fully working mode (owner, undecided): pick your own files in the browser and use the app with nothing uploaded or saved. Needs browser versions of the scanner, hashing, and zip reading. Decision: whether to build it, once the demo and previews work.
 - [ ] Installable phone web app, or PWA (idea)
 - [ ] Native Android app. Decision: whether the PWA is enough.

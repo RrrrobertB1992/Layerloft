@@ -4,11 +4,15 @@ import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../fo
 import { CubeIcon } from './CubeIcon';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
-import { viewableFormat, type ViewableFormat } from '../viewer/formats';
+import { viewableFormat } from '../viewer/formats';
+import type { ViewerSource } from './ModelViewer';
 import { loadPreviewSettings } from '../viewer/settings';
 
 // three.js is big, so it is only downloaded when a preview is shown.
 const ModelViewer = lazy(() => import('./ModelViewer'));
+
+/** A zip with more pieces than this is not shown all at once. */
+const MAX_PLATE_PIECES = 50;
 
 function BackLink() {
   return (
@@ -18,14 +22,14 @@ function BackLink() {
   );
 }
 
-/** Something the viewer can show: a whole file, or one piece of a zip. */
+/** Something the viewer can show: a whole file, one piece of a zip, or all the pieces of a zip. */
 interface PreviewItem {
-  /** `f<id>` for a file, `p<id>` for a piece of a zip. */
+  /** `f<id>` for a file, `p<id>` for a piece of a zip, `z<id>` for all the pieces of a zip. */
   key: string;
   name: string;
+  /** What has to be loaded for this, added up. */
   size: number;
-  format: ViewableFormat;
-  url: string;
+  sources: ViewerSource[];
 }
 
 type Urls = {
@@ -35,6 +39,7 @@ type Urls = {
 
 const fileKey = (file: ModelFile) => `f${file.id}`;
 const partKey = (part: ModelPart) => `p${part.id}`;
+const plateKey = (file: ModelFile) => `z${file.id}`;
 
 /** The files and zip pieces of a model that can be previewed now, in the order of the list. */
 function previewItems(model: Model, urls: Urls): PreviewItem[] {
@@ -49,22 +54,31 @@ function previewItems(model: Model, urls: Urls): PreviewItem[] {
         key: fileKey(file),
         name: file.name,
         size: file.size,
-        format,
-        url: urls.fileUrl(file),
+        sources: [{ name: file.name, url: urls.fileUrl(file), format }],
       });
     }
+    const pieces: PreviewItem[] = [];
     for (const part of file.parts) {
       const partFormat = viewableFormat(part.name);
       if (partFormat !== null) {
-        items.push({
+        pieces.push({
           key: partKey(part),
           name: part.name,
           size: part.size,
-          format: partFormat,
-          url: urls.partUrl(file, part),
+          sources: [{ name: part.name, url: urls.partUrl(file, part), format: partFormat }],
         });
       }
     }
+    if (pieces.length > 1 && pieces.length <= MAX_PLATE_PIECES) {
+      // The zip itself shows all of its pieces together, on a plate.
+      items.push({
+        key: plateKey(file),
+        name: `all ${pieces.length} pieces of ${file.name}`,
+        size: pieces.reduce((total, piece) => total + piece.size, 0),
+        sources: pieces.flatMap((piece) => piece.sources),
+      });
+    }
+    items.push(...pieces);
   }
   return items;
 }
@@ -83,16 +97,18 @@ function FileRows({
   onView: (key: string) => void;
 }) {
   const missing = file.status === 'missing';
+  // A file shows itself; a zip with several pieces shows all of them together.
+  const ownKey = [fileKey(file), plateKey(file)].find((key) => viewableKeys.has(key));
   return (
     <>
       <tr className={missing ? 'row-missing' : undefined}>
         <th scope="row" className="cell-name" title={file.path}>
-          {viewableKeys.has(fileKey(file)) ? (
+          {ownKey !== undefined ? (
             <button
               type="button"
               className="file-link"
-              aria-pressed={selectedKey === fileKey(file)}
-              onClick={() => onView(fileKey(file))}
+              aria-pressed={selectedKey === ownKey}
+              onClick={() => onView(ownKey)}
             >
               {file.name}
             </button>
@@ -173,12 +189,7 @@ function Preview({ hasFiles, selected }: { hasFiles: boolean; selected: PreviewI
 
   return (
     <Suspense fallback={<p className="preview-note">Loading the preview…</p>}>
-      <ModelViewer
-        key={selected.key}
-        url={selected.url}
-        format={selected.format}
-        label={selected.name}
-      />
+      <ModelViewer key={selected.key} sources={selected.sources} label={selected.name} />
     </Suspense>
   );
 }

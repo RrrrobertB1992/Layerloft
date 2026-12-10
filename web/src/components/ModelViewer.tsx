@@ -1,25 +1,32 @@
+import type { Object3D } from 'three';
 import { useEffect, useRef, useState } from 'react';
 import type { ViewableFormat } from '../viewer/formats';
 import { loadModelObject } from '../viewer/loadModel';
+import { buildPlate } from '../viewer/plate';
 import { createViewerScene, type ViewerScene } from '../viewer/scene';
+
+export interface ViewerSource {
+  name: string;
+  url: string;
+  format: ViewableFormat;
+}
 
 type ViewerState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
 
 /**
- * The 3D preview of one model file. It is loaded on demand (see ModelPage), so
+ * The 3D preview of one model file, or of several pieces together on a plate. It is loaded on demand (see ModelPage), so
  * three.js is only downloaded when a preview is opened.
  */
 export default function ModelViewer({
-  url,
-  format,
+  sources,
   label,
 }: {
-  url: string;
-  format: ViewableFormat;
+  sources: ViewerSource[];
   label: string;
 }) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ViewerScene | null>(null);
+  const sourcesKey = sources.map((source) => source.url).join('\n');
   const [state, setState] = useState<ViewerState>({ kind: 'loading' });
 
   useEffect(() => {
@@ -30,13 +37,25 @@ export default function ModelViewer({
     const controller = new AbortController();
     setState({ kind: 'loading' });
 
-    loadModelObject(url, format, controller.signal)
-      .then((object) => {
+    const loading = Promise.all(
+      sources.map((source) =>
+        loadModelObject(source.url, source.format, controller.signal).catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : 'The preview couldn’t be shown.';
+          throw new Error(sources.length > 1 ? `${source.name}: ${message}` : message, {
+            cause: error,
+          });
+        }),
+      ),
+    );
+
+    loading
+      .then((objects) => {
         if (controller.signal.aborted) {
           return;
         }
         try {
-          sceneRef.current = createViewerScene(container, object);
+          const shown = sources.length > 1 ? buildPlate(objects) : (objects[0] as Object3D);
+          sceneRef.current = createViewerScene(container, shown);
           setState({ kind: 'ready' });
         } catch {
           setState({ kind: 'error', message: 'This browser can’t show 3D previews.' });
@@ -56,7 +75,9 @@ export default function ModelViewer({
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, [url, format]);
+    // `sources` is rebuilt on every render; the page remounts this for each choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourcesKey]);
 
   return (
     <div className="viewer">

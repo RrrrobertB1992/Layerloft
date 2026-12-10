@@ -6,9 +6,11 @@ import { ModelPage } from './ModelPage';
 const scene = { reset: vi.fn(), dispose: vi.fn() };
 const loadModelObject = vi.hoisted(() => vi.fn());
 const createViewerScene = vi.hoisted(() => vi.fn());
+const buildPlate = vi.hoisted(() => vi.fn());
 
 vi.mock('../viewer/loadModel', () => ({ loadModelObject }));
 vi.mock('../viewer/scene', () => ({ createViewerScene }));
+vi.mock('../viewer/plate', () => ({ buildPlate }));
 
 const MB = 1024 * 1024;
 
@@ -55,6 +57,7 @@ function show(files: ModelFile[]) {
 beforeEach(() => {
   loadModelObject.mockResolvedValue({});
   createViewerScene.mockReturnValue(scene);
+  buildPlate.mockReturnValue({ plate: true });
 });
 
 afterEach(() => {
@@ -221,7 +224,6 @@ describe('the pieces of a zip', () => {
       zip([
         [11, 'docs/readme.txt'],
         [12, 'parts/base.stl'],
-        [13, 'parts/lid.obj'],
       ]),
     ]);
 
@@ -286,6 +288,8 @@ describe('the pieces of a zip', () => {
         [12, 'b.stl'],
       ]),
     ]);
+    await screen.findByText('Viewing all 2 pieces of puzzle.zip');
+    fireEvent.click(screen.getByRole('button', { name: 'a.stl' }));
     await screen.findByText('Viewing a.stl');
 
     expect(screen.getByRole('button', { name: 'a.stl' }).getAttribute('aria-pressed')).toBe('true');
@@ -323,6 +327,7 @@ describe('the pieces of a zip', () => {
         { size: 2000 },
       ),
     ]);
+    fireEvent.click(screen.getByRole('button', { name: 'small.stl' }));
     await screen.findByText('Viewing small.stl');
 
     fireEvent.click(screen.getByRole('button', { name: 'big.stl' }));
@@ -339,11 +344,109 @@ describe('the pieces of a zip', () => {
         [12, 'y/big.stl', 30 * MB],
       ]),
     ]);
+    fireEvent.click(screen.getByRole('button', { name: 'x/big.stl' }));
     fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
     await screen.findByText('Viewing x/big.stl');
 
     fireEvent.click(screen.getByRole('button', { name: 'y/big.stl' }));
 
     expect(screen.getByText(/y\/big.stl is .* over your preview limit/)).toBeTruthy();
+  });
+  describe('all the pieces together', () => {
+    const pieces: [number, string, number?][] = [
+      [11, 'a.stl'],
+      [12, 'b.3mf'],
+      [13, 'notes.txt'],
+    ];
+
+    it('opens a zip with several pieces on a plate with all of them', async () => {
+      show([zip(pieces)]);
+
+      expect(await screen.findByText('Viewing all 2 pieces of puzzle.zip')).toBeTruthy();
+      await waitFor(() => expect(createViewerScene).toHaveBeenCalledTimes(1));
+      expect(loadModelObject).toHaveBeenCalledTimes(2);
+      expect(loadModelObject).toHaveBeenCalledWith(
+        '/api/parts/11/content',
+        'stl',
+        expect.any(AbortSignal),
+      );
+      expect(loadModelObject).toHaveBeenCalledWith(
+        '/api/parts/12/content',
+        '3mf',
+        expect.any(AbortSignal),
+      );
+      expect(buildPlate).toHaveBeenCalledTimes(1);
+      expect(buildPlate.mock.calls[0]?.[0]).toHaveLength(2);
+      expect(createViewerScene).toHaveBeenCalledWith(expect.any(HTMLElement), { plate: true });
+    });
+
+    it('is shown again when the zip is selected, after looking at one piece', async () => {
+      show([zip(pieces)]);
+      await screen.findByText('Viewing all 2 pieces of puzzle.zip');
+      expect(screen.getByRole('button', { name: 'puzzle.zip' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'b.3mf' }));
+      await screen.findByText('Viewing b.3mf');
+      expect(screen.getByRole('button', { name: 'puzzle.zip' }).getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+      expect(buildPlate).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'puzzle.zip' }));
+      expect(await screen.findByText('Viewing all 2 pieces of puzzle.zip')).toBeTruthy();
+    });
+
+    it('does not use a plate for one piece', async () => {
+      show([
+        zip([
+          [11, 'a.stl'],
+          [12, 'notes.txt'],
+        ]),
+      ]);
+
+      expect(await screen.findByText('Viewing a.stl')).toBeTruthy();
+      await waitFor(() => expect(createViewerScene).toHaveBeenCalled());
+      expect(buildPlate).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'puzzle.zip' })).toBeNull();
+    });
+
+    it('asks first when the pieces together are over the size limit', async () => {
+      show([
+        zip([
+          [11, 'a.stl', 20 * MB],
+          [12, 'b.stl', 20 * MB],
+        ]),
+      ]);
+
+      expect(
+        screen.getByText(/all 2 pieces of puzzle.zip is .* over your preview limit/),
+      ).toBeTruthy();
+      expect(loadModelObject).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+      expect(await screen.findByText('Viewing all 2 pieces of puzzle.zip')).toBeTruthy();
+    });
+
+    it('names the piece that could not be loaded', async () => {
+      loadModelObject.mockImplementation((url: string) =>
+        url.endsWith('/12/content')
+          ? Promise.reject(new Error('This file couldn’t be read as a 3D model.'))
+          : Promise.resolve({}),
+      );
+      show([zip(pieces)]);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe('b.3mf: This file couldn’t be read as a 3D model.');
+      expect(createViewerScene).not.toHaveBeenCalled();
+    });
+
+    it('does not use a plate for a zip with too many pieces', async () => {
+      const many: [number, string][] = Array.from({ length: 51 }, (_, i) => [100 + i, `p${i}.stl`]);
+      show([zip(many)]);
+
+      expect(await screen.findByText('Viewing p0.stl')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'puzzle.zip' })).toBeNull();
+    });
   });
 });
