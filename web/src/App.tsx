@@ -7,7 +7,9 @@ import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
 import { ModelPage } from './components/ModelPage';
 import { ModelTable } from './components/ModelTable';
+import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
+import { loadGridSize, saveGridSize, type SizeId } from './thumbnailSizes';
 
 type Filter = 'all' | 'present' | 'missing';
 type View = 'grid' | 'list';
@@ -78,6 +80,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [view, setView] = useState<View>(readStoredView);
+  const [gridSize, setGridSize] = useState<SizeId>(loadGridSize);
   const [scanning, setScanning] = useState(false);
   const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -304,6 +307,15 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
                 List
               </button>
             </div>
+            {view === 'grid' && (
+              <ThumbnailSizeSlider
+                size={gridSize}
+                onChange={(next) => {
+                  setGridSize(next);
+                  saveGridSize(next);
+                }}
+              />
+            )}
           </div>
 
           {onlySamples && !demo && (
@@ -316,7 +328,12 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           {emptyKind !== null ? (
             <EmptyState kind={emptyKind} />
           ) : view === 'grid' ? (
-            <ModelGrid models={visible} thumbnailUrl={api.thumbnailUrl} retryKey={changeCount} />
+            <ModelGrid
+              models={visible}
+              thumbnailUrl={api.thumbnailUrl}
+              retryKey={changeCount}
+              size={gridSize}
+            />
           ) : (
             <ModelTable models={visible} />
           )}

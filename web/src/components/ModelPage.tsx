@@ -1,5 +1,6 @@
 import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
-import { lazy, Suspense, useState } from 'react';
+import { DETAIL_REM, loadDetailSize } from '../thumbnailSizes';
+import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
@@ -259,6 +260,8 @@ function ModelDetail({
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
+  // The size is chosen in Settings, so it is read when the page opens.
+  const [sizes] = useState(() => DETAIL_REM[loadDetailSize()]);
   const items = previewItems(model, urls);
   const viewableKeys = new Set(items.map((item) => item.key));
   // Until something is chosen, the first file or piece is shown, not all the pieces together.
@@ -271,7 +274,15 @@ function ModelDetail({
   const totalSize = model.files.reduce((total, file) => total + file.size, 0);
 
   return (
-    <section className="detail">
+    <section
+      className="detail"
+      style={
+        {
+          '--detail-picture': `${sizes.picture}rem`,
+          '--detail-piece': `${sizes.piece}rem`,
+        } as CSSProperties
+      }
+    >
       <BackLink />
 
       <div className="detail-head">

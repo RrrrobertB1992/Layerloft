@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
 import { FolderPicker } from './FolderPicker';
 import { PreviewSettings } from './PreviewSettings';
+import { ThumbnailSettings } from './ThumbnailSettings';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -246,6 +247,7 @@ export function SettingsPage({
         </>
       )}
 
+      <ThumbnailSettings />
       <PreviewSettings />
     </section>
   );
