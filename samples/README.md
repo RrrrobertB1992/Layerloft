@@ -11,7 +11,7 @@ They are all the same traffic cone, in different formats, so each format can be 
 | File                     | What it is                                                                              |
 | ------------------------ | --------------------------------------------------------------------------------------- |
 | `traffic-cone.stl`       | Binary STL, Created with OpenSCAD                                                       |
-| `traffic-cone.obj`       | Converted from the STL with OrcaSlicer, to test OBJ                                      |
+| `traffic-cone.obj`       | Converted from the STL with OrcaSlicer, to test OBJ                                     |
 | `traffic-cone.3mf`       | 3MF, Created with OpenSCAD                                                              |
 | `traffic-cone-parts.zip` | The cone as three separate OpenSCAD 3MF parts (base, cone, stripes) in a zip            |
 | `traffic-cone-orca.3mf`  | Saved by OrcaSlicer with three colored parts and project info, to test slicer 3MF files |
