@@ -60,6 +60,19 @@ The server listens on `127.0.0.1` only by default. These environment variables c
 | `LAYERLOFT_SAMPLES_DIR` | `./samples`  | Folder with the sample models                         |
 | `LAYERLOFT_WEB_DIR`     | `./web/dist` | Folder with the built web UI that the server serves   |
 
+## Static demo
+
+`npm run build:demo` builds a read-only demo of the UI into `web/dist-demo`. It has no server behind it, saves nothing, and sends nothing anywhere. It shows the sample models, with a banner that says it is a demo, and it has no Scan now button or watched folders, because a web page can't read the folders on your computer.
+
+The demo's paths are relative, so it works from any folder of a static web host. The sample list is written at build time by the real sample code, so it shows what Layerloft finds in each sample, for example the model files inside the zip. The sample files are copied into the demo too.
+
+To try it on your computer:
+
+```sh
+npm run build:demo
+npm run preview -w web -- --outDir dist-demo
+```
+
 ## How the library works
 
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
@@ -93,7 +106,7 @@ The API has no login yet. Keep the server on `127.0.0.1` (the default) until aut
 
 - `shared/`: types and constants used by both the server and the web UI
 - `server/`: the Fastify API server
-- `web/`: the React UI, built with Vite
+- `web/`: the React UI, built with Vite. `npm run build:demo` builds the static demo from it
 
 ## License
 

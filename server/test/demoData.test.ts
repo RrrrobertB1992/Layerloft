@@ -1,0 +1,73 @@
+import type { SamplesResponse } from '@layerloft/shared';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DEMO_DATA_FILE, exportDemoData } from '../src/library/demoData.js';
+import { makeZip } from './helpers/zip.js';
+
+let root: string;
+let samples: string;
+let out: string;
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'layerloft-demo-'));
+  samples = path.join(root, 'samples');
+  out = path.join(root, 'out');
+  mkdirSync(samples);
+  writeFileSync(path.join(samples, 'cone.stl'), 'solid cone');
+  writeFileSync(path.join(samples, 'parts.zip'), makeZip({ 'a.3mf': 'a', 'b.3mf': 'bb' }));
+  writeFileSync(path.join(samples, 'README.md'), 'License: CC BY 4.0');
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+function readData(): SamplesResponse {
+  return JSON.parse(readFileSync(path.join(out, DEMO_DATA_FILE), 'utf8')) as SamplesResponse;
+}
+
+describe('exportDemoData', () => {
+  it('writes the sample list as the server would answer it, with the zip parts', async () => {
+    const count = await exportDemoData(samples, out);
+
+    expect(count).toBe(2);
+    const { samples: list } = readData();
+    expect(list.map((sample) => [sample.id, sample.name, sample.source])).toEqual([
+      [-1, 'cone.stl', 'sample'],
+      [-2, 'parts.zip', 'sample'],
+    ]);
+    expect(list[1]?.files[0]?.parts.map(({ name, size }) => ({ name, size }))).toEqual([
+      { name: 'a.3mf', size: 1 },
+      { name: 'b.3mf', size: 2 },
+    ]);
+  });
+
+  it('uses relative paths, so no folder of the build machine ends up in the data', async () => {
+    await exportDemoData(samples, out);
+
+    const { samples: list } = readData();
+    expect(list.map((sample) => sample.path)).toEqual(['samples/cone.stl', 'samples/parts.zip']);
+    expect(list.map((sample) => sample.files[0]?.path)).toEqual([
+      'samples/cone.stl',
+      'samples/parts.zip',
+    ]);
+    expect(readFileSync(path.join(out, DEMO_DATA_FILE), 'utf8')).not.toContain(root);
+  });
+
+  it('copies the sample files next to the data, and leaves the originals alone', async () => {
+    await exportDemoData(samples, out);
+
+    expect(readFileSync(path.join(out, 'samples', 'cone.stl'), 'utf8')).toBe('solid cone');
+    expect(existsSync(path.join(out, 'samples', 'parts.zip'))).toBe(true);
+    expect(readFileSync(path.join(out, 'samples', 'README.md'), 'utf8')).toBe('License: CC BY 4.0');
+    expect(readFileSync(path.join(samples, 'cone.stl'), 'utf8')).toBe('solid cone');
+  });
+
+  it('can run again into the same folder', async () => {
+    await exportDemoData(samples, out);
+
+    await expect(exportDemoData(samples, out)).resolves.toBe(2);
+  });
+});

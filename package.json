@@ -19,6 +19,7 @@
     "dev:web": "npm run build -w shared && npm run dev -w web",
     "start": "npm run build && npm run start -w server",
     "build": "npm run build -w shared && npm run build -w server && npm run build -w web",
+    "build:demo": "npm run build -w shared && npm run build:demo -w web && npm run export-demo-data -w server -- ../samples ../web/dist-demo",
     "typecheck": "npm run build -w shared && npm run typecheck -w server && npm run typecheck -w web",
     "lint": "eslint .",
     "format": "prettier --write .",
