@@ -1,4 +1,4 @@
-import type { Model, ModelFile } from '@layerloft/shared';
+import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelPage } from './ModelPage';
@@ -46,9 +46,10 @@ function model(files: ModelFile[]): Model {
 }
 
 const fileUrl = (f: ModelFile) => `/api/files/${f.id}/content`;
+const partUrl = (_f: ModelFile, p: ModelPart) => `/api/parts/${p.id}/content`;
 
 function show(files: ModelFile[]) {
-  render(<ModelPage model={model(files)} fileUrl={fileUrl} />);
+  render(<ModelPage model={model(files)} fileUrl={fileUrl} partUrl={partUrl} />);
 }
 
 beforeEach(() => {
@@ -104,7 +105,7 @@ describe('the preview on the model page', () => {
 
   it('resets the view and frees the scene when the page closes', async () => {
     const { unmount } = render(
-      <ModelPage model={model([file(1, 'cone.stl')])} fileUrl={fileUrl} />,
+      <ModelPage model={model([file(1, 'cone.stl')])} fileUrl={fileUrl} partUrl={partUrl} />,
     );
     await waitFor(() => expect(createViewerScene).toHaveBeenCalled());
     const reset = screen.getByRole('button', { name: 'Reset view' });
@@ -204,5 +205,145 @@ describe('the preview settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'b.stl' }));
 
     expect(screen.getByText(/b.stl is .* over your preview limit/)).toBeTruthy();
+  });
+});
+
+function zip(parts: [number, string, number?][], extra: Partial<ModelFile> = {}): ModelFile {
+  return file(9, 'puzzle.zip', {
+    ...extra,
+    parts: parts.map(([id, name, size]) => ({ id, name, size: size ?? 500 })),
+  });
+}
+
+describe('the pieces of a zip', () => {
+  it('opens a model that is only a zip with its first viewable piece', async () => {
+    show([
+      zip([
+        [11, 'docs/readme.txt'],
+        [12, 'parts/base.stl'],
+        [13, 'parts/lid.obj'],
+      ]),
+    ]);
+
+    expect(await screen.findByText('Viewing parts/base.stl')).toBeTruthy();
+    expect(loadModelObject).toHaveBeenCalledWith(
+      '/api/parts/12/content',
+      'stl',
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('switches between the pieces, and between a piece and a whole file', async () => {
+    show([
+      file(1, 'cone.stl'),
+      zip([
+        [11, 'a.stl'],
+        [12, 'b.3mf'],
+      ]),
+    ]);
+    await screen.findByText('Viewing cone.stl');
+
+    fireEvent.click(screen.getByRole('button', { name: 'b.3mf' }));
+    expect(await screen.findByText('Viewing b.3mf')).toBeTruthy();
+    expect(loadModelObject).toHaveBeenLastCalledWith(
+      '/api/parts/12/content',
+      '3mf',
+      expect.any(AbortSignal),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'a.stl' }));
+    expect(await screen.findByText('Viewing a.stl')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'cone.stl' }));
+    expect(await screen.findByText('Viewing cone.stl')).toBeTruthy();
+    expect(loadModelObject).toHaveBeenLastCalledWith(
+      '/api/files/1/content',
+      'stl',
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('only makes the pieces it can show selectable', async () => {
+    show([
+      zip([
+        [11, 'a.stl'],
+        [12, 'box.step'],
+        [13, 'notes/readme.txt'],
+      ]),
+    ]);
+    await screen.findByText('Viewing a.stl');
+
+    expect(screen.getByRole('button', { name: 'a.stl' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'box.step' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'readme.txt' })).toBeNull();
+    expect(screen.getByText('box.step')).toBeTruthy();
+  });
+
+  it('marks the piece that is being viewed', async () => {
+    show([
+      zip([
+        [11, 'a.stl'],
+        [12, 'b.stl'],
+      ]),
+    ]);
+    await screen.findByText('Viewing a.stl');
+
+    expect(screen.getByRole('button', { name: 'a.stl' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'b.stl' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
+
+  it('says there is nothing to preview in a zip with no viewable piece', () => {
+    show([
+      zip([
+        [11, 'box.step'],
+        [12, 'notes.txt'],
+      ]),
+    ]);
+
+    expect(screen.getByText(/nothing to preview yet/)).toBeTruthy();
+    expect(loadModelObject).not.toHaveBeenCalled();
+  });
+
+  it('does not offer pieces of a zip that is missing', () => {
+    show([zip([[11, 'a.stl']], { status: 'missing', missingSince: '2026-01-03T00:00:00.000Z' })]);
+
+    expect(screen.queryByRole('button', { name: 'a.stl' })).toBeNull();
+    expect(loadModelObject).not.toHaveBeenCalled();
+  });
+
+  it('asks before loading a big piece, by the size of the piece and not of the zip', async () => {
+    show([
+      zip(
+        [
+          [11, 'small.stl', 1000],
+          [12, 'big.stl', 30 * MB],
+        ],
+        { size: 2000 },
+      ),
+    ]);
+    await screen.findByText('Viewing small.stl');
+
+    fireEvent.click(screen.getByRole('button', { name: 'big.stl' }));
+
+    expect(screen.getByText(/big.stl is .* over your preview limit of 25 MB/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+    expect(await screen.findByText('Viewing big.stl')).toBeTruthy();
+  });
+
+  it('keeps asking about one big piece and not about another with the same name elsewhere', async () => {
+    show([
+      zip([
+        [11, 'x/big.stl', 30 * MB],
+        [12, 'y/big.stl', 30 * MB],
+      ]),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+    await screen.findByText('Viewing x/big.stl');
+
+    fireEvent.click(screen.getByRole('button', { name: 'y/big.stl' }));
+
+    expect(screen.getByText(/y\/big.stl is .* over your preview limit/)).toBeTruthy();
   });
 });

@@ -1,7 +1,10 @@
+import { createWriteStream } from 'node:fs';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { SamplesResponse } from '@layerloft/shared';
+import { pipeline } from 'node:stream/promises';
+import { demoPartPath, type SamplesResponse } from '@layerloft/shared';
 import { listSamples } from './samples.js';
+import { openZipModelEntry } from './zip.js';
 
 /** Where the sample files are served from in the demo, next to `demo-data.json`. */
 const DEMO_SAMPLES_DIR = 'samples';
@@ -15,6 +18,9 @@ export const DEMO_DATA_FILE = 'demo-data.json';
  * copies the sample files next to it. The list comes from the real sample
  * code, so the demo shows what Layerloft really finds in each sample, such as
  * the model files inside a zip.
+ *
+ * The model files inside sample zips are unpacked too, one file each, so the
+ * demo can show a piece without a server. They are named by `demoPartPath`.
  *
  * Paths in the list are relative (`samples/traffic-cone.stl`), so the build
  * machine's folders do not end up in the demo, and they match the copied files.
@@ -34,6 +40,16 @@ export async function exportDemoData(samplesDir: string, outDir: string): Promis
 
   await mkdir(outDir, { recursive: true });
   await cp(samplesDir, path.join(outDir, DEMO_SAMPLES_DIR), { recursive: true });
+  for (const sample of samples) {
+    for (const file of sample.files) {
+      for (const part of file.parts) {
+        const target = path.join(outDir, demoPartPath(part));
+        await mkdir(path.dirname(target), { recursive: true });
+        const entry = await openZipModelEntry(file.path, part.name);
+        await pipeline(entry.stream, createWriteStream(target));
+      }
+    }
+  }
   await writeFile(path.join(outDir, DEMO_DATA_FILE), `${JSON.stringify(response, null, 2)}\n`);
   return samples.length;
 }

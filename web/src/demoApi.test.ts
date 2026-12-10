@@ -34,6 +34,15 @@ describe('demo API', () => {
     );
   });
 
+  it('loads a piece of a sample zip from the files unpacked into the demo', () => {
+    const api = createDemoApi();
+    const zip = { path: 'samples/parts.zip' } as ModelFile;
+
+    expect(api.partUrl(zip, { id: -10001, name: 'parts/Lid.STL', size: 1 })).toBe(
+      'parts/-10001.stl',
+    );
+  });
+
   it('has an empty library and no folders', async () => {
     const api = createDemoApi();
 

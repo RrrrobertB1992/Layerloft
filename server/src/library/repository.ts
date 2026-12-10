@@ -237,6 +237,17 @@ export function listFileRecords(db: Db): FileRecord[] {
   return rows.map(toFile);
 }
 
+/** One model file inside a zip, by its id, or null if the library has no such part. */
+export function getPartRecord(
+  db: Db,
+  id: number,
+): { id: number; fileId: number; name: string; size: number } | null {
+  const row = db.prepare('SELECT * FROM model_parts WHERE id = ?').get(id) as PartRow | undefined;
+  return row === undefined
+    ? null
+    : { id: row.id, fileId: row.file_id, name: row.name, size: row.size };
+}
+
 /** One file of a model, by its id, or null if the library has no such file. */
 export function getFileRecord(db: Db, id: number): FileRecord | null {
   const row = db.prepare('SELECT * FROM model_files WHERE id = ?').get(id) as FileRow | undefined;

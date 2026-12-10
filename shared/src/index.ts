@@ -200,3 +200,15 @@ export interface ScanResponse {
  * models or watched folders changed, for example after an automatic scan.
  */
 export const LIBRARY_CHANGED_EVENT = 'library-changed';
+
+/**
+ * Where the static demo keeps the unpacked file of one piece of a sample zip,
+ * next to `demo-data.json`. It is named by the piece's id and file type only,
+ * never by the name inside the zip, so a zip can't choose where a file goes.
+ */
+export function demoPartPath(part: { id: number; name: string }): string {
+  const base = part.name.slice(part.name.lastIndexOf('/') + 1);
+  const dot = base.lastIndexOf('.');
+  const extension = dot > 0 ? base.slice(dot).toLowerCase() : '';
+  return `parts/${part.id}${/^\.[a-z0-9]{1,8}$/.test(extension) ? extension : ''}`;
+}

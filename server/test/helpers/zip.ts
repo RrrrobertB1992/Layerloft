@@ -65,3 +65,18 @@ export function makeZip(entries: Record<string, string | Buffer>): Buffer {
 
   return Buffer.concat([...chunks, centralBytes, end]);
 }
+
+/**
+ * Marks every entry of a zip as encrypted, in its index. Only for tests. A
+ * stored encrypted entry has a 12 byte header, so its packed size is 12 more.
+ */
+export function encryptedFlag(zip: Buffer): Buffer {
+  const copy = Buffer.from(zip);
+  for (let at = 0; at + 4 <= copy.length; at += 1) {
+    if (copy.readUInt32LE(at) === 0x02014b50) {
+      copy.writeUInt16LE(copy.readUInt16LE(at + 8) | 1, at + 8);
+      copy.writeUInt32LE(copy.readUInt32LE(at + 20) + 12, at + 20);
+    }
+  }
+  return copy;
+}

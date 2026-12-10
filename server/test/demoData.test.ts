@@ -1,8 +1,17 @@
 import type { SamplesResponse } from '@layerloft/shared';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { demoPartPath } from '@layerloft/shared';
 import { DEMO_DATA_FILE, exportDemoData } from '../src/library/demoData.js';
 import { makeZip } from './helpers/zip.js';
 
@@ -65,9 +74,48 @@ describe('exportDemoData', () => {
     expect(readFileSync(path.join(samples, 'cone.stl'), 'utf8')).toBe('solid cone');
   });
 
+  it('unpacks each piece of a sample zip into the demo, named by its id', async () => {
+    await exportDemoData(samples, out);
+
+    const parts = readData().samples[1]?.files[0]?.parts ?? [];
+    expect(parts).toHaveLength(2);
+    const [a, b] = parts;
+    expect(demoPartPath(a!)).toMatch(/^parts\/-\d+\.3mf$/);
+    expect(readFileSync(path.join(out, demoPartPath(a!)), 'utf8')).toBe('a');
+    expect(readFileSync(path.join(out, demoPartPath(b!)), 'utf8')).toBe('bb');
+  });
+
+  it('never names a file after what is inside the zip', async () => {
+    writeFileSync(
+      path.join(samples, 'evil.zip'),
+      makeZip({ '../../escape.stl': 'bad', 'sub/../x.stl': 'x' }),
+    );
+
+    await exportDemoData(samples, out);
+
+    expect(existsSync(path.join(root, 'escape.stl'))).toBe(false);
+    expect(existsSync(path.join(out, '..', 'escape.stl'))).toBe(false);
+    expect(
+      readdirSync(path.join(out, 'parts')).every((name) => /^-\d+\.stl$|^-\d+\.3mf$/.test(name)),
+    ).toBe(true);
+  });
+
   it('can run again into the same folder', async () => {
     await exportDemoData(samples, out);
 
     await expect(exportDemoData(samples, out)).resolves.toBe(2);
+  });
+});
+
+describe('demoPartPath', () => {
+  it.each([
+    [{ id: -10001, name: 'parts/Lid.STL' }, 'parts/-10001.stl'],
+    [{ id: 5, name: 'a.3mf' }, 'parts/5.3mf'],
+    [{ id: 6, name: 'dir.v2/model' }, 'parts/6'],
+    [{ id: 7, name: '.stl' }, 'parts/7'],
+    [{ id: 8, name: 'x.st l/..' }, 'parts/8'],
+    [{ id: 9, name: 'weird.stl/../../x.verylongextension' }, 'parts/9'],
+  ])('names %j as %s, from the id and a plain extension only', (part, expected) => {
+    expect(demoPartPath(part)).toBe(expected);
   });
 });

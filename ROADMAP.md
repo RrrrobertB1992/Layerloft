@@ -125,7 +125,7 @@ The rest can be done in any order.
 
 ## 8. 3D viewing
 
-- [~] In-browser viewer with three.js. On the model detail page, for STL, OBJ, and 3MF. Files over a size limit (25 MB by default) ask before loading, and the limit and an on/off switch are in Settings, saved in the browser.
+- [~] In-browser viewer with three.js. On the model detail page, for STL, OBJ, and 3MF, also for the pieces inside a zip. Files over a size limit (25 MB by default) ask before loading, and the limit and an on/off switch are in Settings, saved in the browser.
   - [x] STL
   - [x] OBJ
   - [x] 3MF, with the colors and materials of the standard format. Not yet checked with slicer project files (Bambu Studio, OrcaSlicer), whose painted colors use their own extras.
@@ -134,9 +134,9 @@ The rest can be done in any order.
 - [ ] Thumbnails
   - [ ] Use the preview image stored inside a 3MF when there is one
   - [ ] Render the others, on the server or in the browser
-  - [ ] Use an image inside a zip as the thumbnail (owner). Needs a zip-reading step that can pull one entry out, and the scanner to record which entries are images.
+  - [ ] Use an image inside a zip as the thumbnail (owner). The zip-reading step that pulls one entry out now exists (`openZipModelEntry`). The scanner still has to record which entries are images.
   - [ ] Cache thumbnails outside the model folders
-- [ ] Viewer for each piece of a multi-part model, the pieces inside a zip. Needs the server to pull one entry out of a zip, without writing it to disk.
+- [x] Viewer for each piece of a multi-part model, the pieces inside a zip. One piece at a time, selected from the file list. The server unpacks only that entry, in memory (`GET /api/parts/:id/content`). Idea for later: show all pieces together.
 - [ ] Measuring tool (idea)
 - [ ] Wireframe and overhang views (idea)
 - [ ] Check the model against your printer's bed size (idea)

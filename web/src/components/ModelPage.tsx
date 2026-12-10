@@ -1,10 +1,10 @@
-import type { Model, ModelFile } from '@layerloft/shared';
+import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
 import { lazy, Suspense, useState } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
 import { CubeIcon } from './CubeIcon';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
-import { viewableFormat } from '../viewer/formats';
+import { viewableFormat, type ViewableFormat } from '../viewer/formats';
 import { loadPreviewSettings } from '../viewer/settings';
 
 // three.js is big, so it is only downloaded when a preview is shown.
@@ -18,28 +18,86 @@ function BackLink() {
   );
 }
 
+/** Something the viewer can show: a whole file, or one piece of a zip. */
+interface PreviewItem {
+  /** `f<id>` for a file, `p<id>` for a piece of a zip. */
+  key: string;
+  name: string;
+  size: number;
+  format: ViewableFormat;
+  url: string;
+}
+
+type Urls = {
+  fileUrl: (file: ModelFile) => string;
+  partUrl: (file: ModelFile, part: ModelPart) => string;
+};
+
+const fileKey = (file: ModelFile) => `f${file.id}`;
+const partKey = (part: ModelPart) => `p${part.id}`;
+
+/** The files and zip pieces of a model that can be previewed now, in the order of the list. */
+function previewItems(model: Model, urls: Urls): PreviewItem[] {
+  const items: PreviewItem[] = [];
+  for (const file of model.files) {
+    if (file.status !== 'present') {
+      continue;
+    }
+    const format = viewableFormat(file.name);
+    if (format !== null) {
+      items.push({
+        key: fileKey(file),
+        name: file.name,
+        size: file.size,
+        format,
+        url: urls.fileUrl(file),
+      });
+    }
+    for (const part of file.parts) {
+      const partFormat = viewableFormat(part.name);
+      if (partFormat !== null) {
+        items.push({
+          key: partKey(part),
+          name: part.name,
+          size: part.size,
+          format: partFormat,
+          url: urls.partUrl(file, part),
+        });
+      }
+    }
+  }
+  return items;
+}
+
 function FileRows({
   model,
   file,
-  viewing,
+  selectedKey,
+  viewableKeys,
   onView,
 }: {
   model: Model;
   file: ModelFile;
-  viewing: boolean;
-  onView: (() => void) | undefined;
+  selectedKey: string | undefined;
+  viewableKeys: ReadonlySet<string>;
+  onView: (key: string) => void;
 }) {
   const missing = file.status === 'missing';
   return (
     <>
       <tr className={missing ? 'row-missing' : undefined}>
         <th scope="row" className="cell-name" title={file.path}>
-          {onView === undefined ? (
-            file.name
-          ) : (
-            <button type="button" className="file-link" aria-pressed={viewing} onClick={onView}>
+          {viewableKeys.has(fileKey(file)) ? (
+            <button
+              type="button"
+              className="file-link"
+              aria-pressed={selectedKey === fileKey(file)}
+              onClick={() => onView(fileKey(file))}
+            >
               {file.name}
             </button>
+          ) : (
+            file.name
           )}
           {missing && (
             <span className="file-note cell-missing">
@@ -53,7 +111,18 @@ function FileRows({
       {file.parts.map((part) => (
         <tr key={part.id} className="part-row">
           <th scope="row" className="cell-name cell-part" title={part.name}>
-            {part.name}
+            {viewableKeys.has(partKey(part)) ? (
+              <button
+                type="button"
+                className="file-link"
+                aria-pressed={selectedKey === partKey(part)}
+                onClick={() => onView(partKey(part))}
+              >
+                {part.name}
+              </button>
+            ) : (
+              part.name
+            )}
           </th>
           <td>{fileTypeLabel(part.name)}</td>
           <td>{formatBytes(part.size)}</td>
@@ -64,18 +133,10 @@ function FileRows({
 }
 
 /** The 3D preview of a model, or the reason there isn't one. */
-function Preview({
-  files,
-  selected,
-  fileUrl,
-}: {
-  files: ModelFile[];
-  selected: ModelFile | undefined;
-  fileUrl: (file: ModelFile) => string;
-}) {
+function Preview({ hasFiles, selected }: { hasFiles: boolean; selected: PreviewItem | undefined }) {
   const [settings] = useState(loadPreviewSettings);
-  // Files that the person chose to load although they are over the size limit.
-  const [allowed, setAllowed] = useState<ReadonlySet<number>>(new Set());
+  // Items that the person chose to load although they are over the size limit.
+  const [allowed, setAllowed] = useState<ReadonlySet<string>>(new Set());
 
   if (!settings.enabled) {
     return (
@@ -87,26 +148,22 @@ function Preview({
   if (selected === undefined) {
     return (
       <p className="preview-note">
-        {files.length === 0
-          ? 'There is no file to preview.'
-          : 'There’s nothing to preview yet. STL, OBJ, and 3MF files that are present can be previewed.'}
+        {hasFiles
+          ? 'There’s nothing to preview yet. STL, OBJ, and 3MF files that are present, also inside a zip, can be previewed.'
+          : 'There is no file to preview.'}
       </p>
     );
   }
 
-  const format = viewableFormat(selected.name);
   const limit = settings.maxSizeMb * 1024 * 1024;
-  if (format === null) {
-    return null;
-  }
-  if (selected.size > limit && !allowed.has(selected.id)) {
+  if (selected.size > limit && !allowed.has(selected.key)) {
     return (
       <div className="notice notice-info">
         <p>
           {selected.name} is {formatBytes(selected.size)}, over your preview limit of{' '}
           {settings.maxSizeMb} MB. A large file can take a while to load.
         </p>
-        <button type="button" onClick={() => setAllowed(new Set([...allowed, selected.id]))}>
+        <button type="button" onClick={() => setAllowed(new Set([...allowed, selected.key]))}>
           View anyway
         </button>{' '}
         <a href="#/settings">Change the limit</a>
@@ -117,9 +174,9 @@ function Preview({
   return (
     <Suspense fallback={<p className="preview-note">Loading the preview…</p>}>
       <ModelViewer
-        key={selected.id}
-        url={fileUrl(selected)}
-        format={format}
+        key={selected.key}
+        url={selected.url}
+        format={selected.format}
         label={selected.name}
       />
     </Suspense>
@@ -128,14 +185,17 @@ function Preview({
 
 /**
  * The detail page of one model. `model` is undefined if it is not in the
- * library. `fileUrl` says where the bytes of a file can be loaded from.
+ * library. `fileUrl` and `partUrl` say where the bytes of a file, and of a
+ * piece of a zip, can be loaded from.
  */
 export function ModelPage({
   model,
   fileUrl,
+  partUrl,
 }: {
   model: Model | undefined;
-  fileUrl: (file: ModelFile) => string;
+  fileUrl: Urls['fileUrl'];
+  partUrl: Urls['partUrl'];
 }) {
   if (model === undefined) {
     return (
@@ -145,15 +205,14 @@ export function ModelPage({
       </section>
     );
   }
-  return <ModelDetail model={model} fileUrl={fileUrl} />;
+  return <ModelDetail model={model} urls={{ fileUrl, partUrl }} />;
 }
 
-function ModelDetail({ model, fileUrl }: { model: Model; fileUrl: (file: ModelFile) => string }) {
-  const [chosenId, setChosenId] = useState<number | null>(null);
-  const viewable = model.files.filter(
-    (file) => file.status === 'present' && viewableFormat(file.name) !== null,
-  );
-  const selected = viewable.find((file) => file.id === chosenId) ?? viewable[0];
+function ModelDetail({ model, urls }: { model: Model; urls: Urls }) {
+  const [chosenKey, setChosenKey] = useState<string | null>(null);
+  const items = previewItems(model, urls);
+  const viewableKeys = new Set(items.map((item) => item.key));
+  const selected = items.find((item) => item.key === chosenKey) ?? items[0];
 
   const missing = missingLabel(model);
   const isSample = model.source === 'sample';
@@ -205,7 +264,7 @@ function ModelDetail({ model, fileUrl }: { model: Model; fileUrl: (file: ModelFi
       )}
 
       <h3>Preview</h3>
-      <Preview files={model.files} selected={selected} fileUrl={fileUrl} />
+      <Preview hasFiles={model.files.length > 0} selected={selected} />
 
       <h3>Files</h3>
       <div className="table-wrap">
@@ -224,12 +283,9 @@ function ModelDetail({ model, fileUrl }: { model: Model; fileUrl: (file: ModelFi
                 key={file.id}
                 model={model}
                 file={file}
-                viewing={selected?.id === file.id}
-                onView={
-                  viewable.some((candidate) => candidate.id === file.id)
-                    ? () => setChosenId(file.id)
-                    : undefined
-                }
+                selectedKey={selected?.key}
+                viewableKeys={viewableKeys}
+                onView={setChosenKey}
               />
             ))}
           </tbody>

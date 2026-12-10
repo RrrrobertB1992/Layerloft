@@ -1,4 +1,4 @@
-import type { Model, SamplesResponse } from '@layerloft/shared';
+import { demoPartPath, type Model, type SamplesResponse } from '@layerloft/shared';
 import type { LibraryApi } from './api';
 
 const NOT_IN_DEMO = 'This is not available in the demo.';
@@ -42,5 +42,7 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     subscribe: () => () => undefined,
     // The sample files are copied next to the page, and their paths are relative to it.
     fileUrl: (file) => file.path,
+    // The pieces of the sample zips are unpacked into the demo when it is built.
+    partUrl: (_file, part) => demoPartPath(part),
   };
 }

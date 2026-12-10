@@ -28,6 +28,7 @@ import {
   addFolder,
   folderCovers,
   getFileRecord,
+  getPartRecord,
   listFolderSummaries,
   listFolders,
   listModels,
@@ -36,6 +37,7 @@ import {
 } from './library/repository.js';
 import { listSamples } from './library/samples.js';
 import { scanLibrary } from './library/scanner.js';
+import { MAX_PART_BYTES, openZipModelEntry, ZipEntryError } from './library/zip.js';
 import { FolderWatchers } from './library/watcher.js';
 
 export interface ServerOptions {
@@ -55,6 +57,8 @@ export interface ServerOptions {
   autoScanDelayMs?: number;
   /** Changes inside this folder never cause a scan. Use Layerloft's own data folder. */
   ignoreChangesIn?: string;
+  /** The biggest piece of a zip that is served. Default 200 MB. */
+  maxPartBytes?: number;
 }
 
 function normalizeExtensions(extensions: readonly string[]): string[] {
@@ -373,62 +377,137 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   );
 
   /**
+   * Where a file of the library is, if it may be served: the library knows it,
+   * it is present, and it is in a watched folder. Sample files have negative ids.
+   */
+  async function servableFilePath(id: number): Promise<string | undefined> {
+    if (id < 0) {
+      if (options.samplesDir === undefined) {
+        return undefined;
+      }
+      samples ??= listSamples(options.samplesDir);
+      for (const model of await samples) {
+        const found = model.files.find((file) => file.id === id);
+        if (found !== undefined) {
+          return found.path;
+        }
+      }
+      return undefined;
+    }
+    const record = getFileRecord(db, id);
+    if (record === null || record.status !== 'present') {
+      return undefined;
+    }
+    return listFolders(db).some((folder) => folderCovers(folder, record.path))
+      ? record.path
+      : undefined;
+  }
+
+  /** The size of a real file. A missing file, a symbolic link, or a folder gives null. */
+  async function regularFileSize(filePath: string): Promise<number | null> {
+    try {
+      const info = await lstat(filePath);
+      return info.isFile() ? info.size : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const contentParams = {
+    schema: {
+      params: {
+        type: 'object',
+        required: ['id'],
+        properties: { id: { type: 'integer' } },
+      },
+    },
+  };
+
+  /**
    * The bytes of one model file, for the viewer in the browser. Only a file id
    * that the library knows is served, never a path from the request, and only
    * while the file is still where the scan found it. The file is only read.
    */
   app.get<{ Params: { id: number } }>(
     '/api/files/:id/content',
-    {
-      schema: {
-        params: {
-          type: 'object',
-          required: ['id'],
-          properties: { id: { type: 'integer' } },
-        },
-      },
-    },
+    contentParams,
     async (request, reply) => {
-      const { id } = request.params;
-      let filePath: string | undefined;
-
-      if (id < 0) {
-        // A sample file, from the samples folder.
-        if (options.samplesDir !== undefined) {
-          samples ??= listSamples(options.samplesDir);
-          for (const model of await samples) {
-            filePath ??= model.files.find((file) => file.id === id)?.path;
-          }
-        }
-      } else {
-        const record = getFileRecord(db, id);
-        if (record !== null && record.status === 'present') {
-          const covered = listFolders(db).some((folder) => folderCovers(folder, record.path));
-          filePath = covered ? record.path : undefined;
-        }
-      }
-
+      const filePath = await servableFilePath(request.params.id);
       if (filePath === undefined) {
         return reply.code(404).send({ error: 'that file is not in the library' });
       }
-
-      let info;
-      try {
-        info = await lstat(filePath);
-      } catch {
-        return reply.code(404).send({ error: 'the file is no longer there' });
-      }
-      if (!info.isFile()) {
-        // A symbolic link, or something that is not a file, is never served.
+      // A symbolic link, or something that is not a file, is never served.
+      const size = await regularFileSize(filePath);
+      if (size === null) {
         return reply.code(404).send({ error: 'the file is no longer there' });
       }
 
       return reply
         .header('Content-Type', 'application/octet-stream')
-        .header('Content-Length', info.size)
+        .header('Content-Length', size)
         .header('X-Content-Type-Options', 'nosniff')
         .header('Cache-Control', 'no-cache')
         .send(createReadStream(filePath));
+    },
+  );
+
+  /**
+   * One model file inside a zip, unpacked, for the viewer. The part is found by
+   * its id, so the request never names a zip entry. Only that entry is
+   * unpacked, in memory, and nothing is written to disk.
+   */
+  app.get<{ Params: { id: number } }>(
+    '/api/parts/:id/content',
+    contentParams,
+    async (request, reply) => {
+      const { id } = request.params;
+      let located: { fileId: number; name: string } | undefined;
+      if (id < 0) {
+        if (options.samplesDir !== undefined) {
+          samples ??= listSamples(options.samplesDir);
+          for (const model of await samples) {
+            for (const file of model.files) {
+              const part = file.parts.find((candidate) => candidate.id === id);
+              if (part !== undefined) {
+                located = { fileId: file.id, name: part.name };
+              }
+            }
+          }
+        }
+      } else {
+        const part = getPartRecord(db, id);
+        if (part !== null) {
+          located = { fileId: part.fileId, name: part.name };
+        }
+      }
+      if (located === undefined) {
+        return reply.code(404).send({ error: 'that piece is not in the library' });
+      }
+
+      const zipPath = await servableFilePath(located.fileId);
+      if (zipPath === undefined || (await regularFileSize(zipPath)) === null) {
+        return reply.code(404).send({ error: 'the zip is no longer there' });
+      }
+
+      try {
+        const entry = await openZipModelEntry(
+          zipPath,
+          located.name,
+          options.maxPartBytes ?? MAX_PART_BYTES,
+        );
+        return reply
+          .header('Content-Type', 'application/octet-stream')
+          .header('Content-Length', entry.size)
+          .header('X-Content-Type-Options', 'nosniff')
+          .header('Cache-Control', 'no-cache')
+          .send(entry.stream);
+      } catch (error) {
+        if (error instanceof ZipEntryError) {
+          const status = { missing: 404, 'too-big': 413, unsupported: 422 }[error.reason];
+          return reply.code(status).send({ error: error.message });
+        }
+        return reply.code(422).send({ error: 'the zip could not be read' });
+      }
     },
   );
 
