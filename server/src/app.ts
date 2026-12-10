@@ -1,6 +1,6 @@
 import { createReadStream, existsSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
-import { lstat, readdir, stat } from 'node:fs/promises';
+import { lstat, readFile, readdir, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -39,6 +39,12 @@ import { listSamples } from './library/samples.js';
 import { scanLibrary } from './library/scanner.js';
 import { MAX_PART_BYTES, openZipModelEntry, ZipEntryError } from './library/zip.js';
 import { FolderWatchers } from './library/watcher.js';
+import {
+  generateThumbnails,
+  isThumbnailHash,
+  thumbnailPath,
+  type ThumbnailTarget,
+} from './thumbnails/generate.js';
 
 export interface ServerOptions {
   /** The library database. The server closes it when the server closes. */
@@ -59,6 +65,13 @@ export interface ServerOptions {
   ignoreChangesIn?: string;
   /** The biggest piece of a zip that is served. Default 200 MB. */
   maxPartBytes?: number;
+  /**
+   * Where thumbnails are kept, outside the model folders. They are drawn
+   * after each scan. Without it there are no thumbnails.
+   */
+  thumbnailsDir?: string;
+  /** The biggest model that gets a thumbnail. Default 50 MB. */
+  thumbnailMaxBytes?: number;
 }
 
 function normalizeExtensions(extensions: readonly string[]): string[] {
@@ -80,6 +93,18 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   let scanning = false;
   // The samples never change while the server runs, so look at them once.
   let samples: Promise<Model[]> | undefined;
+  const sampleList = (): Promise<Model[]> => {
+    if (options.samplesDir === undefined) {
+      return Promise.resolve([]);
+    }
+    samples ??= listSamples(options.samplesDir);
+    return samples;
+  };
+
+  app.addHook('onReady', async () => {
+    // Models scanned before, and the samples, may have no thumbnail yet.
+    void drawThumbnails();
+  });
 
   app.addHook('onClose', async () => {
     db.close();
@@ -121,6 +146,54 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
   }
 
+  let drawingThumbnails = false;
+  let drawAgain = false;
+
+  /** Draws the thumbnails that are missing, in the background. One run at a time. */
+  async function drawThumbnails(): Promise<void> {
+    const dir = options.thumbnailsDir;
+    if (dir === undefined || closing) {
+      return;
+    }
+    if (drawingThumbnails) {
+      drawAgain = true;
+      return;
+    }
+    drawingThumbnails = true;
+    try {
+      do {
+        drawAgain = false;
+        const targets: ThumbnailTarget[] = [];
+        for (const model of listModels(db, 'present')) {
+          const [file] = model.files;
+          if (file !== undefined && file.status === 'present') {
+            targets.push({ hash: file.hash, path: file.path, name: file.name, parts: file.parts });
+          }
+        }
+        for (const sample of await sampleList()) {
+          const [file] = sample.files;
+          if (file !== undefined) {
+            targets.push({ hash: file.hash, path: file.path, name: file.name, parts: file.parts });
+          }
+        }
+        const summary = await generateThumbnails(dir, targets, {
+          ...(options.thumbnailMaxBytes === undefined
+            ? {}
+            : { maxBytes: options.thumbnailMaxBytes }),
+          onError: (message) => app.log.warn(message),
+        });
+        if (summary.created > 0) {
+          // Open pages try the pictures that were not there yet again.
+          notifyChanged();
+        }
+      } while (drawAgain && !closing);
+    } catch (error) {
+      app.log.error(error, 'Drawing thumbnails failed');
+    } finally {
+      drawingThumbnails = false;
+    }
+  }
+
   async function runAutoScan(): Promise<void> {
     if (scanning) {
       rescanWanted = true;
@@ -135,6 +208,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       if (scanChangedSomething(summary)) {
         notifyChanged();
       }
+      void drawThumbnails();
     } catch (error) {
       app.log.error(error, 'The automatic scan failed');
     } finally {
@@ -511,12 +585,31 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     },
   );
 
+  app.get<{ Params: { hash: string } }>(
+    '/api/thumbnails/:hash',
+    { schema: { params: { type: 'object', properties: { hash: { type: 'string' } } } } },
+    async (request, reply) => {
+      const { hash } = request.params;
+      if (options.thumbnailsDir === undefined || !isThumbnailHash(hash)) {
+        return reply.code(404).send({ error: 'no thumbnail' });
+      }
+      try {
+        // Only a file hash picks the file, so nothing else on disk can be asked for.
+        const data = await readFile(thumbnailPath(options.thumbnailsDir, hash));
+        return reply
+          .header('Content-Type', 'image/png')
+          .header('X-Content-Type-Options', 'nosniff')
+          .header('ETag', `"${hash}"`)
+          .header('Cache-Control', 'no-cache')
+          .send(data);
+      } catch {
+        return reply.code(404).send({ error: 'no thumbnail' });
+      }
+    },
+  );
+
   app.get('/api/samples', async (): Promise<SamplesResponse> => {
-    if (options.samplesDir === undefined) {
-      return { samples: [] };
-    }
-    samples ??= listSamples(options.samplesDir);
-    return { samples: await samples };
+    return { samples: await sampleList() };
   });
 
   app.post('/api/scan', async (_request, reply): Promise<ScanResponse | void> => {
@@ -529,6 +622,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       if (scanChangedSomething(summary)) {
         notifyChanged();
       }
+      void drawThumbnails();
       return { summary };
     } finally {
       scanFinished();

@@ -267,6 +267,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           model={[...models, ...samples].find((candidate) => candidate.id === route.id)}
           fileUrl={api.fileUrl}
           partUrl={api.partUrl}
+          thumbnailUrl={api.thumbnailUrl}
+          retryKey={changeCount}
         />
       )}
 
@@ -313,7 +315,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           {emptyKind !== null ? (
             <EmptyState kind={emptyKind} />
           ) : view === 'grid' ? (
-            <ModelGrid models={visible} />
+            <ModelGrid models={visible} thumbnailUrl={api.thumbnailUrl} retryKey={changeCount} />
           ) : (
             <ModelTable models={visible} />
           )}

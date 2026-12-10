@@ -13,6 +13,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { demoPartPath } from '@layerloft/shared';
 import { DEMO_DATA_FILE, exportDemoData } from '../src/library/demoData.js';
+import { boxStl } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
 
 let root: string;
@@ -83,6 +84,19 @@ describe('exportDemoData', () => {
     expect(demoPartPath(a!)).toMatch(/^parts\/-\d+\.3mf$/);
     expect(readFileSync(path.join(out, demoPartPath(a!)), 'utf8')).toBe('a');
     expect(readFileSync(path.join(out, demoPartPath(b!)), 'utf8')).toBe('bb');
+  });
+
+  it('draws a thumbnail of each sample it can, named by hash, and leaves the others out', async () => {
+    writeFileSync(path.join(samples, 'box.stl'), boxStl());
+
+    await exportDemoData(samples, out);
+
+    const { samples: list } = readData();
+    const hashOf = (name: string) => list.find((sample) => sample.name === name)?.hash ?? '';
+    const png = path.join(out, 'thumbnails', `${hashOf('box.stl')}.png`);
+    expect(readFileSync(png).subarray(1, 4).toString('ascii')).toBe('PNG');
+    // not a model, so no thumbnail, and the export still worked
+    expect(existsSync(path.join(out, 'thumbnails', `${hashOf('cone.stl')}.png`))).toBe(false);
   });
 
   it('never names a file after what is inside the zip', async () => {

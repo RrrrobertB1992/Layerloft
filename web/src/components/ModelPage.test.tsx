@@ -49,9 +49,17 @@ function model(files: ModelFile[]): Model {
 
 const fileUrl = (f: ModelFile) => `/api/files/${f.id}/content`;
 const partUrl = (_f: ModelFile, p: ModelPart) => `/api/parts/${p.id}/content`;
+const thumbnailUrl = (m: Model) => `/api/thumbnails/${m.hash}`;
 
 function show(files: ModelFile[]) {
-  render(<ModelPage model={model(files)} fileUrl={fileUrl} partUrl={partUrl} />);
+  render(
+    <ModelPage
+      model={model(files)}
+      fileUrl={fileUrl}
+      partUrl={partUrl}
+      thumbnailUrl={thumbnailUrl}
+    />,
+  );
 }
 
 beforeEach(() => {
@@ -108,7 +116,12 @@ describe('the preview on the model page', () => {
 
   it('resets the view and frees the scene when the page closes', async () => {
     const { unmount } = render(
-      <ModelPage model={model([file(1, 'cone.stl')])} fileUrl={fileUrl} partUrl={partUrl} />,
+      <ModelPage
+        model={model([file(1, 'cone.stl')])}
+        fileUrl={fileUrl}
+        partUrl={partUrl}
+        thumbnailUrl={thumbnailUrl}
+      />,
     );
     await waitFor(() => expect(createViewerScene).toHaveBeenCalled());
     const reset = screen.getByRole('button', { name: 'Reset view' });

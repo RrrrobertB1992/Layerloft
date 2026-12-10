@@ -12,6 +12,7 @@ const app = buildServer({
   db,
   logger: true,
   samplesDir: config.samplesDir,
+  thumbnailsDir: path.join(config.dataDir, 'thumbnails'),
   webDir: config.webDir,
   watch: true,
   ignoreChangesIn: config.dataDir,

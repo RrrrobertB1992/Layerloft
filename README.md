@@ -52,19 +52,19 @@ npm run build
 
 The server listens on `127.0.0.1` only by default. These environment variables change that:
 
-| Variable                | Default      | Meaning                                               |
-| ----------------------- | ------------ | ----------------------------------------------------- |
-| `LAYERLOFT_HOST`        | `127.0.0.1`  | Address to listen on                                  |
-| `LAYERLOFT_PORT`        | `3000`       | Port to listen on                                     |
-| `LAYERLOFT_DATA_DIR`    | `./data`     | Where Layerloft keeps its own data (library database) |
-| `LAYERLOFT_SAMPLES_DIR` | `./samples`  | Folder with the sample models                         |
-| `LAYERLOFT_WEB_DIR`     | `./web/dist` | Folder with the built web UI that the server serves   |
+| Variable                | Default      | Meaning                                                           |
+| ----------------------- | ------------ | ----------------------------------------------------------------- |
+| `LAYERLOFT_HOST`        | `127.0.0.1`  | Address to listen on                                              |
+| `LAYERLOFT_PORT`        | `3000`       | Port to listen on                                                 |
+| `LAYERLOFT_DATA_DIR`    | `./data`     | Where Layerloft keeps its own data (library database, thumbnails) |
+| `LAYERLOFT_SAMPLES_DIR` | `./samples`  | Folder with the sample models                                     |
+| `LAYERLOFT_WEB_DIR`     | `./web/dist` | Folder with the built web UI that the server serves               |
 
 ## Static demo
 
 `npm run build:demo` builds a read-only demo of the UI into `web/dist-demo`. It has no server behind it and sends nothing anywhere. The only thing it saves is your 3D preview settings, in your own browser. It shows the sample models, with a banner that says it is a demo, and it has no Scan now button or watched folders, because a web page can't read the folders on your computer.
 
-The demo's paths are relative, so it works from any folder of a static web host. The sample list is written at build time by the real sample code, so it shows what Layerloft finds in each sample, for example the model files inside the zip. The sample files are copied into the demo too.
+The demo's paths are relative, so it works from any folder of a static web host. The sample list is written at build time by the real sample code, so it shows what Layerloft finds in each sample, for example the model files inside the zip. The sample files are copied into the demo too, and a thumbnail of each is drawn when it is built.
 
 To try it on your computer:
 
@@ -92,6 +92,8 @@ One-time setup, by the repository owner:
 
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
 
+After each scan, Layerloft draws a thumbnail of each STL, OBJ, and 3MF model (all the pieces of a zip together on a plate) that doesn't have one yet, in the background. They are PNG files named by the hash of the model file, in the `thumbnails` folder of the data folder, never in your model folders. It is safe to delete that folder: the next scan draws them again. Models over 50 MB, and files that can't be read as a model, keep the cube icon. The drawing is done by Layerloft itself, with no graphics card.
+
 - **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default) and for zip files. Symbolic links are skipped.
 - **Zip files** that contain model files are one model each. Layerloft reads only the zip's index to list the model files inside (in `parts`), and never extracts or changes the zip. The zip is hashed as a whole, so the same model file in two different zips gives two separate models. Folders, other file types, nested zips, and the extra `__MACOSX` files that macOS adds to zips are ignored. A zip with no model files is not a model, and a zip that cannot be read (for example one that is still downloading) is reported by the scan and tried again next time. Folders that were added before zip support were updated to include `.zip`.
 - **Auto-scan** uses the file system's own change notices. Network drives (SMB, NFS, a NAS share) often send none, so for those turn Auto-scan off and use **Scan now**. If a folder can't be watched, Settings says why. When the server starts, folders with Auto-scan on are scanned once to catch up.
@@ -113,6 +115,7 @@ Layerloft keeps an index of your model files in a SQLite database inside its dat
 | `GET /api/events`                | Server-sent events: `library-changed` when the library changes                                                                    |
 | `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                                                                     |
 | `GET /api/files/:id/content`     | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids) |
+| `GET /api/thumbnails/:hash`      | The thumbnail (PNG) of a model, named by the hash of its file. 404 if there isn't one yet                                         |
 | `GET /api/parts/:id/content`     | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most  |
 | `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing`                                                    |
 | `GET /api/samples`               | List the sample models that ship with Layerloft                                                                                   |

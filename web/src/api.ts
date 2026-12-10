@@ -44,6 +44,8 @@ export interface LibraryApi {
   fileUrl(file: ModelFile): string;
   /** Where the bytes of one model file inside a zip can be loaded from. */
   partUrl(file: ModelFile, part: ModelPart): string;
+  /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
+  thumbnailUrl(model: Model): string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -105,6 +107,9 @@ export const httpApi: LibraryApi = {
   },
   partUrl(_file, part) {
     return `/api/parts/${part.id}/content`;
+  },
+  thumbnailUrl(model) {
+    return `/api/thumbnails/${model.hash}`;
   },
   async browse(path) {
     const query = path === undefined ? '' : `?path=${encodeURIComponent(path)}`;

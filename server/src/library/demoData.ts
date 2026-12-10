@@ -4,10 +4,14 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { demoPartPath, type SamplesResponse } from '@layerloft/shared';
 import { listSamples } from './samples.js';
+import { generateThumbnails } from '../thumbnails/generate.js';
 import { openZipModelEntry } from './zip.js';
 
 /** Where the sample files are served from in the demo, next to `demo-data.json`. */
 const DEMO_SAMPLES_DIR = 'samples';
+
+/** Where the thumbnails of the samples are, in the demo's output folder. They are named `<hash>.png`. */
+export const DEMO_THUMBNAILS_DIR = 'thumbnails';
 
 /** The name of the file with the sample list, in the demo's output folder. */
 export const DEMO_DATA_FILE = 'demo-data.json';
@@ -21,6 +25,9 @@ export const DEMO_DATA_FILE = 'demo-data.json';
  *
  * The model files inside sample zips are unpacked too, one file each, so the
  * demo can show a piece without a server. They are named by `demoPartPath`.
+ *
+ * A thumbnail of each sample is drawn into `thumbnails`, the same way the
+ * server draws them after a scan.
  *
  * Paths in the list are relative (`samples/traffic-cone.stl`), so the build
  * machine's folders do not end up in the demo, and they match the copied files.
@@ -50,6 +57,19 @@ export async function exportDemoData(samplesDir: string, outDir: string): Promis
       }
     }
   }
+  // A sample that can't be drawn just keeps the cube icon in the demo.
+  await generateThumbnails(
+    path.join(outDir, DEMO_THUMBNAILS_DIR),
+    samples.flatMap((sample) =>
+      sample.files.map((file) => ({
+        hash: file.hash,
+        path: file.path,
+        name: file.name,
+        parts: file.parts,
+      })),
+    ),
+    { onError: (message) => console.warn(message) },
+  );
   await writeFile(path.join(outDir, DEMO_DATA_FILE), `${JSON.stringify(response, null, 2)}\n`);
   return samples.length;
 }
