@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ModelPartInfo } from '@layerloft/shared';
 import { openZipModelEntry } from '../library/zip.js';
+import { readEmbeddedPicture } from './embedded.js';
 import { MeshError, parseObj, parseStl, type Mesh } from './mesh.js';
 import { encodePng } from './png.js';
 import { renderMeshes } from './render.js';
@@ -120,12 +121,32 @@ async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Me
   return meshes;
 }
 
+/** The picture a 3MF carries, if it has a usable one. A file that can't be read is the renderer's to report. */
+async function embeddedPicture(target: ThumbnailTarget): Promise<Buffer | null> {
+  if (path.extname(target.path).toLowerCase() !== '.3mf') {
+    return null;
+  }
+  try {
+    return await readEmbeddedPicture(target.path);
+  } catch {
+    return null;
+  }
+}
+
+async function savePng(dir: string, hash: string, png: Uint8Array): Promise<void> {
+  const temporary = path.join(dir, `${hash}.tmp`);
+  await writeFile(temporary, png);
+  await rename(temporary, thumbnailPath(dir, hash));
+}
+
 /**
- * Draws a thumbnail for each target that has none yet, and saves it as
- * `<hash>.png` in `dir`. It only reads the model files. A model that can't be
- * drawn is remembered as failed, so it is not tried again on every scan, until
- * the renderer changes. A model over the size limit is not remembered, so a
- * bigger limit picks it up.
+ * Makes a thumbnail for each target that has none yet, and saves it as
+ * `<hash>.png` in `dir`. A 3MF that carries a preview picture, as slicers save
+ * them, uses that picture (the model is not read, so the size limit does not
+ * apply). Every other model is drawn. It only reads the model files. A model
+ * that can't be drawn is remembered as failed, so it is not tried again on
+ * every scan, until the renderer changes. A model over the size limit is not
+ * remembered, so a bigger limit picks it up.
  */
 export async function generateThumbnails(
   dir: string,
@@ -150,15 +171,19 @@ export async function generateThumbnails(
     done.add(target.hash);
 
     try {
+      const picture = await embeddedPicture(target);
+      if (picture !== null) {
+        await savePng(dir, target.hash, picture);
+        summary.created++;
+        continue;
+      }
       const meshes = await loadMeshes(target, maxBytes);
       if (meshes === null) {
         summary.skipped++;
         continue;
       }
       const image = await renderMeshes(meshes);
-      const temporary = path.join(dir, `${target.hash}.tmp`);
-      await writeFile(temporary, encodePng(image.width, image.height, image.rgba));
-      await rename(temporary, thumbnailPath(dir, target.hash));
+      await savePng(dir, target.hash, encodePng(image.width, image.height, image.rgba));
       summary.created++;
     } catch (error) {
       summary.failed++;
