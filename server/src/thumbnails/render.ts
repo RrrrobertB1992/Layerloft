@@ -9,7 +9,7 @@ export interface Image {
 }
 
 export interface RenderOptions {
-  /** Width and height of the picture, in pixels. */
+  /** Width and height of the picture, in pixels. 512, like the pictures that slicers save. */
   size?: number;
 }
 
@@ -23,6 +23,8 @@ interface Placed {
 
 type Vec = [number, number, number];
 
+/** The same size as the preview pictures that OrcaSlicer and Bambu Studio save. */
+const DEFAULT_SIZE = 512;
 const SAMPLES = 2;
 
 // The look of OrcaSlicer's plate pictures, so a model looks the same here as in
@@ -159,7 +161,7 @@ const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  * server a turn every few thousand triangles.
  */
 export async function renderMeshes(meshes: Mesh[], options: RenderOptions = {}): Promise<Image> {
-  const size = options.size ?? 256;
+  const size = options.size ?? DEFAULT_SIZE;
   const placed = arrange(meshes);
 
   // The overall box, to center the view and fit it.

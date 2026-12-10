@@ -184,8 +184,8 @@ describe('thumbnails from the picture of a 3MF', () => {
     ]);
     expect(summary.created).toBe(1);
     const saved = readFileSync(thumbnailPath(out(), hash));
-    // A picture that Layerloft drew itself is 256 pixels wide.
-    expect(saved.readUInt32BE(16)).toBe(256);
+    // A picture that Layerloft drew itself is 512 pixels wide.
+    expect(saved.readUInt32BE(16)).toBe(512);
   });
 
   it('does not take a picture from a zip that holds 3MF files', async () => {
