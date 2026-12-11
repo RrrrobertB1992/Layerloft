@@ -166,12 +166,12 @@ describe('library view', () => {
     await screen.findByText('benchy.stl');
     const grid = () => document.querySelector('ul.grid') as HTMLElement;
     const slider = screen.getByRole('slider', { name: 'Thumbnail size' });
-    expect(slider.getAttribute('aria-valuetext')).toBe('Small');
-    expect(grid().style.getPropertyValue('--grid-columns')).toBe('7');
+    expect(slider.getAttribute('aria-valuetext')).toBe('5 per row');
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('5');
 
     fireEvent.change(slider, { target: { value: '4' } });
 
-    expect(slider.getAttribute('aria-valuetext')).toBe('Huge');
+    expect(slider.getAttribute('aria-valuetext')).toBe('2 per row');
     expect(grid().style.getPropertyValue('--grid-columns')).toBe('2');
     fireEvent.change(slider, { target: { value: '0' } });
     expect(grid().style.getPropertyValue('--grid-columns')).toBe('10');
@@ -181,7 +181,7 @@ describe('library view', () => {
     await screen.findByText('benchy.stl');
     expect(
       screen.getByRole('slider', { name: 'Thumbnail size' }).getAttribute('aria-valuetext'),
-    ).toBe('Tiny');
+    ).toBe('10 per row');
   });
 
   it('has no size slider in the list view, where there are no thumbnails', async () => {

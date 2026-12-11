@@ -2,13 +2,11 @@
 export const SIZE_IDS = ['tiny', 'small', 'medium', 'large', 'huge'] as const;
 export type SizeId = (typeof SIZE_IDS)[number];
 
-export const SIZE_LABELS: Record<SizeId, string> = {
-  tiny: 'Tiny',
-  small: 'Small',
-  medium: 'Medium',
-  large: 'Large',
-  huge: 'Huge',
-};
+/** What the library slider says for a step, for example `5 per row`. */
+export const gridLabel = (size: SizeId): string => `${GRID_COLUMNS[size]} per row`;
+
+/** What the Settings choice says for a step, for example `128 px`. */
+export const detailLabel = (size: SizeId): string => `${DETAIL_REM[size].picture * 16} px`;
 
 /** How many cards the library grid puts in a row, on a wide enough page. */
 export const GRID_COLUMNS: Record<SizeId, number> = {
@@ -31,7 +29,7 @@ export const DETAIL_REM: Record<SizeId, { picture: number; piece: number }> = {
   huge: { picture: 24, piece: 16 },
 };
 
-export const DEFAULT_GRID_SIZE: SizeId = 'small';
+export const DEFAULT_GRID_SIZE: SizeId = 'medium';
 export const DEFAULT_DETAIL_SIZE: SizeId = 'tiny';
 
 const GRID_KEY = 'layerloft.gridThumbnailSize';

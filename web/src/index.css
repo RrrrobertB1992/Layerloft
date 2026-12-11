@@ -139,7 +139,7 @@ button:disabled {
 /* Wide enough for the longest name, so the slider doesn't move when the name changes. */
 .size-slider-value {
   display: inline-block;
-  width: 4rem;
+  width: 5.5rem;
   color: var(--text);
   font-weight: 600;
 }

@@ -11,15 +11,15 @@ afterEach(() => {
 const select = () => screen.getByRole('combobox') as HTMLSelectElement;
 
 describe('ThumbnailSettings', () => {
-  it('offers five sizes, and starts at Tiny', () => {
+  it('offers five sizes, and starts at the smallest', () => {
     render(<ThumbnailSettings />);
 
     expect([...select().options].map((option) => option.textContent)).toEqual([
-      'Tiny (88 px)',
-      'Small (128 px)',
-      'Medium (192 px)',
-      'Large (256 px)',
-      'Huge (384 px)',
+      '88 px',
+      '128 px',
+      '192 px',
+      '256 px',
+      '384 px',
     ]);
     expect(select().value).toBe('tiny');
   });

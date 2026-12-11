@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DETAIL_REM,
+  detailLabel,
+  gridLabel,
   GRID_COLUMNS,
   isSizeId,
   loadDetailSize,
@@ -13,6 +15,17 @@ import {
 afterEach(() => window.localStorage.clear());
 
 describe('thumbnail sizes', () => {
+  it('names the steps by what they set', () => {
+    expect(SIZE_IDS.map(gridLabel)).toEqual([
+      '10 per row',
+      '7 per row',
+      '5 per row',
+      '3 per row',
+      '2 per row',
+    ]);
+    expect(SIZE_IDS.map(detailLabel)).toEqual(['88 px', '128 px', '192 px', '256 px', '384 px']);
+  });
+
   it('has five named steps that only get bigger', () => {
     expect(SIZE_IDS).toEqual(['tiny', 'small', 'medium', 'large', 'huge']);
     // The bigger the step, the fewer cards in a row.
@@ -25,9 +38,9 @@ describe('thumbnail sizes', () => {
     }
   });
 
-  it('keeps today’s sizes as the defaults', () => {
-    expect(loadGridSize()).toBe('small');
-    expect(GRID_COLUMNS.small).toBe(7);
+  it('has 5 cards per row and the old picture size as the defaults', () => {
+    expect(loadGridSize()).toBe('medium');
+    expect(GRID_COLUMNS.medium).toBe(5);
     expect(loadDetailSize()).toBe('tiny');
     expect(DETAIL_REM.tiny).toEqual({ picture: 5.5, piece: 2.5 });
   });
@@ -44,7 +57,7 @@ describe('thumbnail sizes', () => {
     window.localStorage.setItem('layerloft.gridThumbnailSize', value);
     window.localStorage.setItem('layerloft.detailThumbnailSize', value);
 
-    expect(loadGridSize()).toBe('small');
+    expect(loadGridSize()).toBe('medium');
     expect(loadDetailSize()).toBe('tiny');
   });
 

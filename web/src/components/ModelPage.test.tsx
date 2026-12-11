@@ -249,7 +249,7 @@ describe('the size of the pictures on the page', () => {
     ];
   };
 
-  it('is Tiny until it is changed in Settings', () => {
+  it('is the smallest size until it is changed in Settings', () => {
     show([zip([[11, 'a.stl']])]);
 
     expect(sizes()).toEqual(['5.5rem', '2.5rem']);

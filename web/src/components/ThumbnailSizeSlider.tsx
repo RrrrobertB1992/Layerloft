@@ -1,4 +1,4 @@
-import { SIZE_IDS, SIZE_LABELS, type SizeId } from '../thumbnailSizes';
+import { gridLabel, SIZE_IDS, type SizeId } from '../thumbnailSizes';
 
 /** Chooses how big the thumbnails of the library grid are, in steps. */
 export function ThumbnailSizeSlider({
@@ -18,7 +18,7 @@ export function ThumbnailSizeSlider({
         max={SIZE_IDS.length - 1}
         step={1}
         value={SIZE_IDS.indexOf(size)}
-        aria-valuetext={SIZE_LABELS[size]}
+        aria-valuetext={gridLabel(size)}
         onChange={(event) => {
           const next = SIZE_IDS[Number(event.target.value)];
           if (next !== undefined) {
@@ -27,7 +27,7 @@ export function ThumbnailSizeSlider({
         }}
       />
       <span className="size-slider-value" aria-hidden="true">
-        {SIZE_LABELS[size]}
+        {gridLabel(size)}
       </span>
     </div>
   );

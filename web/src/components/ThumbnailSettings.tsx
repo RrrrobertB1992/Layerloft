@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import {
-  DETAIL_REM,
+  detailLabel,
   isSizeId,
   loadDetailSize,
   saveDetailSize,
   SIZE_IDS,
-  SIZE_LABELS,
   type SizeId,
 } from '../thumbnailSizes';
 
@@ -29,7 +28,7 @@ export function ThumbnailSettings() {
         >
           {SIZE_IDS.map((id) => (
             <option key={id} value={id}>
-              {SIZE_LABELS[id]} ({DETAIL_REM[id].picture * 16} px)
+              {detailLabel(id)}
             </option>
           ))}
         </select>
