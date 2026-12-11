@@ -13,8 +13,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   demoInfoPath,
+  demoPartInfoPath,
   demoPartMaterialsPath,
   demoPartPath,
+  demoPartPicturePath,
   demoPicturePath,
 } from '@layerloft/shared';
 import { DEMO_DATA_FILE, exportDemoData } from '../src/library/demoData.js';
@@ -192,5 +194,37 @@ describe('demoPartPath', () => {
     // Nothing is written for files that are not 3MF.
     const cone = readData().samples.find((sample) => sample.name === 'cone.stl');
     expect(existsSync(path.join(out, demoInfoPath(cone?.files[0]?.id as number)))).toBe(false);
+  });
+
+  it('writes what a 3MF inside a sample zip says about itself, and its project pictures', async () => {
+    const picture = encodePng(16, 16, new Uint8Array(16 * 16 * 4).fill(200));
+    writeFileSync(
+      path.join(samples, 'set.zip'),
+      makeZip({
+        'duck.3mf': makeZip({
+          '3D/3dmodel.model':
+            '<model unit="millimeter"><metadata name="Title">Zip duck</metadata><resources/></model>',
+          'Auxiliaries/Model Pictures/front.png': picture,
+        }),
+        'cone.stl': 'solid cone',
+      }),
+    );
+    await exportDemoData(samples, out);
+
+    const set = readData().samples.find((sample) => sample.name === 'set.zip');
+    const parts = set?.files[0]?.parts ?? [];
+    const duck = parts.find((part) => part.name === 'duck.3mf')!;
+    const response = JSON.parse(
+      readFileSync(path.join(out, demoPartInfoPath(duck.id)), 'utf8'),
+    ) as FileInfoResponse;
+    expect(response.info?.title).toBe('Zip duck');
+    expect(response.pictures).toEqual([{ index: 0, name: 'front.png', size: picture.length }]);
+    const unpacked = readFileSync(
+      path.join(out, demoPartPicturePath(duck.id, response.pictures[0]!)),
+    );
+    expect(unpacked.equals(picture)).toBe(true);
+    // Nothing is written for pieces that are not 3MF.
+    const stl = parts.find((part) => part.name === 'cone.stl')!;
+    expect(existsSync(path.join(out, demoPartInfoPath(stl.id)))).toBe(false);
   });
 });

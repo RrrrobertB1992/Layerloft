@@ -48,12 +48,18 @@ import {
 } from './library/repository.js';
 import { getNotes, listNotes, setNotes, type NotesError } from './library/notes.js';
 import {
+  MAX_NESTED_THREE_MF_BYTES,
+  cachedPartPicturePath,
   cachedPicturePath,
   getFileInfo,
+  getPartInfo,
+  getPartPictureEntryName,
   getPictureEntryName,
   listFilesToRead,
+  listPartsToRead,
   readCachedPicture,
   saveFileInfo,
+  savePartInfo,
   writeCachedPicture,
 } from './library/fileInfo.js';
 import {
@@ -72,7 +78,12 @@ import {
   type TagError,
 } from './library/tags.js';
 import { scanLibrary } from './library/scanner.js';
-import { MAX_PART_BYTES, openZipModelEntry, ZipEntryError } from './library/zip.js';
+import {
+  MAX_PART_BYTES,
+  openZipModelEntry,
+  readZipModelEntry,
+  ZipEntryError,
+} from './library/zip.js';
 import { FolderWatchers } from './library/watcher.js';
 import {
   loadMaterials,
@@ -279,6 +290,34 @@ export function buildServer(options: ServerOptions): FastifyInstance {
             continue;
           }
           saveFileInfo(db, file, contents, new Date());
+          saved = true;
+        }
+        // The 3MF files inside zips, unpacked in memory one at a time.
+        for (const part of listPartsToRead(db)) {
+          if (closing) {
+            break;
+          }
+          let contents: ThreeMfContents | null = null;
+          if (part.size <= MAX_NESTED_THREE_MF_BYTES) {
+            try {
+              const data = await readZipModelEntry(
+                part.zipPath,
+                part.name,
+                MAX_NESTED_THREE_MF_BYTES,
+              );
+              contents = await readThreeMfContents(data);
+            } catch (error) {
+              app.log.warn(
+                `Cannot read the information in ${part.name} in ${part.zipPath}: ${String(error)}`,
+              );
+            }
+          }
+          // The zip may have changed or gone while the piece was read. A newer scan reads it again.
+          const record = getPartRecord(db, part.id);
+          if (closing || record === null || getFileRecord(db, record.fileId)?.hash !== part.hash) {
+            continue;
+          }
+          savePartInfo(db, part, contents, new Date());
           saved = true;
         }
         if (saved) {
@@ -909,6 +948,45 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     return contents;
   }
 
+  /** What a sample 3MF inside a sample zip says about itself, read once like `contentsOfSample`. */
+  const samplePartContents = new Map<number, Promise<ThreeMfContents | null>>();
+  function contentsOfSamplePart(
+    partId: number,
+    zipPath: string,
+    name: string,
+  ): Promise<ThreeMfContents | null> {
+    let contents = samplePartContents.get(partId);
+    if (contents === undefined) {
+      contents = readZipModelEntry(zipPath, name, MAX_NESTED_THREE_MF_BYTES)
+        .then((data) => readThreeMfContents(data))
+        .catch(() => null);
+      samplePartContents.set(partId, contents);
+    }
+    return contents;
+  }
+
+  /** The answer of the info endpoints for what was read, with no picture bytes in it. */
+  function infoResponseOf(contents: ThreeMfContents | null): FileInfoResponse {
+    return {
+      info: contents?.info ?? null,
+      pictures: (contents?.pictures ?? []).map((picture, index) => ({
+        index,
+        name: picture.name.slice(picture.name.lastIndexOf('/') + 1),
+        size: picture.size,
+      })),
+    };
+  }
+
+  /** Sends a picture that was unpacked from a 3MF. */
+  function sendPicture(reply: FastifyReply, entryName: string, data: Buffer) {
+    return reply
+      .header('Content-Type', pictureContentType(entryName) ?? 'application/octet-stream')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'; sandbox")
+      .header('Cache-Control', 'no-cache')
+      .send(data);
+  }
+
   /** The 3MF file of a library or sample file id, with its hash, and its size if it is in the library. */
   async function locateInfoFile(
     id: number,
@@ -947,14 +1025,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         const contents = file.name.toLowerCase().endsWith('.3mf')
           ? await contentsOfSample(id, file.path)
           : null;
-        return {
-          info: contents?.info ?? null,
-          pictures: (contents?.pictures ?? []).map((picture, index) => ({
-            index,
-            name: picture.name.slice(picture.name.lastIndexOf('/') + 1),
-            size: picture.size,
-          })),
-        };
+        return infoResponseOf(contents);
       }
       if (getFileRecord(db, id) === null) {
         return reply.code(404).send({ error: 'that file is not in the library' });
@@ -1020,12 +1091,92 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           );
         }
       }
-      return reply
-        .header('Content-Type', pictureContentType(entryName) ?? 'application/octet-stream')
-        .header('X-Content-Type-Options', 'nosniff')
-        .header('Content-Security-Policy', "default-src 'none'; sandbox")
-        .header('Cache-Control', 'no-cache')
-        .send(data);
+      return sendPicture(reply, entryName, data);
+    },
+  );
+
+  /**
+   * What a 3MF inside a zip says about itself, and its project pictures. The
+   * same as `/api/files/:id/info`, found by the id of the piece.
+   */
+  app.get<{ Params: { id: number } }>(
+    '/api/parts/:id/info',
+    contentParams,
+    async (request, reply): Promise<FileInfoResponse | void> => {
+      const { id } = request.params;
+      const located = await locatePart(id);
+      if (located === undefined) {
+        return reply.code(404).send({ error: 'that piece is not in the library' });
+      }
+      if (id >= 0) {
+        return getPartInfo(db, id);
+      }
+      const zipPath = await servableFilePath(located.fileId);
+      return zipPath === undefined || !located.name.toLowerCase().endsWith('.3mf')
+        ? { info: null, pictures: [] }
+        : infoResponseOf(await contentsOfSamplePart(id, zipPath, located.name));
+    },
+  );
+
+  /**
+   * One project picture of a 3MF inside a zip. Found by the id of the piece and
+   * the number of the picture. The 3MF is unpacked in memory the first time,
+   * and the picture is kept in the picture cache in the folder of the zip.
+   */
+  app.get<{ Params: { id: number; index: number } }>(
+    '/api/parts/:id/pictures/:index',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id', 'index'],
+          properties: { id: { type: 'integer' }, index: { type: 'integer', minimum: 0 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id, index } = request.params;
+      const located = await locatePart(id);
+      const zip = located === undefined ? undefined : await locateInfoFile(located.fileId);
+      if (located === undefined || zip === undefined) {
+        return reply.code(404).send({ error: 'that piece is not in the library' });
+      }
+      const entryName =
+        id < 0
+          ? ((await contentsOfSamplePart(id, zip.path, located.name))?.pictures[index]?.name ??
+            null)
+          : getPartPictureEntryName(db, id, index);
+      if (entryName === null) {
+        return reply.code(404).send({ error: 'no such picture' });
+      }
+      const size = await regularFileSize(zip.path);
+      if (size === null) {
+        return reply.code(404).send({ error: 'the zip is no longer there' });
+      }
+
+      const cacheFile =
+        options.filesDir === undefined
+          ? null
+          : cachedPartPicturePath(options.filesDir, zip.hash, located.name, index, entryName);
+      let data = cacheFile === null ? null : await readCachedPicture(cacheFile);
+      if (data === null) {
+        try {
+          const nested = await readZipModelEntry(zip.path, located.name, MAX_NESTED_THREE_MF_BYTES);
+          data = await readThreeMfPicture(nested, entryName);
+        } catch {
+          data = null;
+        }
+        if (data === null) {
+          return reply.code(404).send({ error: 'that picture could not be read' });
+        }
+        // A zip that changed since the scan may hold another picture now. It is not cached.
+        if (cacheFile !== null && (zip.size === undefined || zip.size === size)) {
+          await writeCachedPicture(cacheFile, data).catch((error: unknown) =>
+            app.log.warn(`Cannot keep a picture in the cache: ${String(error)}`),
+          );
+        }
+      }
+      return sendPicture(reply, entryName, data);
     },
   );
 

@@ -132,11 +132,12 @@ function readEntry(
  * still open. The file is only read.
  */
 function withEntries<T>(
-  zipPath: string,
+  source: string | Buffer,
   use: (zip: yauzl.ZipFile, entries: Map<string, yauzl.Entry>) => Promise<T>,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    yauzl.open(zipPath, { lazyEntries: true, autoClose: false }, (openError, zip) => {
+    const options = { lazyEntries: true, autoClose: false };
+    const callback = (openError: Error | null, zip: yauzl.ZipFile | undefined) => {
       if (openError !== null || zip === undefined) {
         reject(openError ?? new Error('The 3MF could not be opened.'));
         return;
@@ -171,7 +172,12 @@ function withEntries<T>(
         );
       });
       zip.readEntry();
-    });
+    };
+    if (typeof source === 'string') {
+      yauzl.open(source, options, callback);
+    } else {
+      yauzl.fromBuffer(source, options, callback);
+    }
   });
 }
 
@@ -179,11 +185,12 @@ function withEntries<T>(
  * Reads what a 3MF says about itself: the standard information at the top of
  * its model file, and the list of pictures stored in the project. Only the
  * zip's index, the small relationships file, and the first part of the model
- * file are read. Nothing is written, and the file is never modified. Rejects
- * if the file is not a readable zip.
+ * file are read. Nothing is written, and the file is never modified. `source`
+ * is the path of the file, or the file itself when it comes out of another zip.
+ * Rejects if it is not a readable zip.
  */
-export function readThreeMfContents(zipPath: string): Promise<ThreeMfContents> {
-  return withEntries(zipPath, async (zip, entries) => {
+export function readThreeMfContents(source: string | Buffer): Promise<ThreeMfContents> {
+  return withEntries(source, async (zip, entries) => {
     const rels = await readEntry(zip, entries.get('_rels/.rels'), MAX_RELS_BYTES, true);
     const head = await readEntry(zip, entries.get(modelEntryName(rels)), MODEL_HEAD_BYTES, false);
     const info = parseThreeMfMetadata(head === null ? '' : head.toString('utf8'));
@@ -209,11 +216,14 @@ export function readThreeMfContents(zipPath: string): Promise<ThreeMfContents> {
  * there, is too big, or its bytes are not the picture type its name says. Only
  * a name that `readThreeMfContents` could list is read.
  */
-export function readThreeMfPicture(zipPath: string, entryName: string): Promise<Buffer | null> {
+export function readThreeMfPicture(
+  source: string | Buffer,
+  entryName: string,
+): Promise<Buffer | null> {
   if (!isProjectPictureEntry(entryName)) {
     return Promise.resolve(null);
   }
-  return withEntries(zipPath, async (zip, entries) => {
+  return withEntries(source, async (zip, entries) => {
     const data = await readEntry(zip, entries.get(entryName), HARD_MAX_PICTURE_BYTES, true);
     return data !== null && data.length > 0 && pictureBytesMatch(entryName, data) ? data : null;
   });

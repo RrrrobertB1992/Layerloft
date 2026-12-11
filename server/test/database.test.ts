@@ -31,6 +31,8 @@ describe('openDatabase', () => {
       'model_parts',
       'model_tags',
       'models',
+      'part_info',
+      'part_pictures',
       'tags',
     ]);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);

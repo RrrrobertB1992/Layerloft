@@ -88,6 +88,19 @@ export function demoPicturePath(fileId: number, picture: { index: number; name: 
   return `pictures/${Math.abs(fileId)}/${picture.index}.${pictureFileExtension(picture.name) ?? 'png'}`;
 }
 
+/** Where the static demo keeps what a 3MF inside a sample zip says about itself. Named by the number of the piece. */
+export function demoPartInfoPath(partId: number): string {
+  return `part-info/${Math.abs(partId)}.json`;
+}
+
+/** Where the static demo keeps one project picture of a 3MF inside a sample zip. */
+export function demoPartPicturePath(
+  partId: number,
+  picture: { index: number; name: string },
+): string {
+  return `part-pictures/${Math.abs(partId)}/${picture.index}.${pictureFileExtension(picture.name) ?? 'png'}`;
+}
+
 /** True for a zip entry that is a project picture: a picture directly inside the picture folder. */
 export function isProjectPictureEntry(entryName: string): boolean {
   if (!entryName.startsWith(PROJECT_PICTURE_FOLDER)) {

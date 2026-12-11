@@ -1,4 +1,4 @@
-import type { FileInfoResponse, ModelFile, ThreeMfInfo } from '@layerloft/shared';
+import type { FileInfoResponse, ModelFile, ModelPart, ThreeMfInfo } from '@layerloft/shared';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectInfo } from './ProjectInfo';
@@ -170,5 +170,85 @@ describe('ProjectInfo', () => {
     show([file(1, 'a.3mf')], load);
     await waitFor(() => expect(load).toHaveBeenCalled());
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  describe('3MF files inside zips', () => {
+    const zip = (
+      id: number,
+      names: string[],
+      status: ModelFile['status'] = 'present',
+    ): ModelFile => ({
+      ...file(id, 'set.zip', status),
+      parts: names.map((name, index) => ({
+        id: id * 100 + index,
+        name,
+        size: 10,
+        thumbnail: '',
+      })),
+    });
+    const partPictureUrl = (part: ModelPart, picture: { index: number }) =>
+      `/api/parts/${part.id}/pictures/${picture.index}`;
+
+    function showParts(
+      files: ModelFile[],
+      loadPartInfo: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined,
+    ) {
+      return render(
+        <ProjectInfo
+          files={files}
+          loadFileInfo={() => Promise.resolve({ info: null, pictures: [] })}
+          pictureUrl={pictureUrl}
+          loadPartInfo={loadPartInfo}
+          partPictureUrl={partPictureUrl}
+          retryKey={0}
+        />,
+      );
+    }
+
+    it('shows the information of each 3MF in a zip, named by the zip and the piece, even when it is the only one', async () => {
+      showParts([zip(1, ['a/duck.3mf'])], (part) =>
+        Promise.resolve({
+          info: info({ title: `Title of ${part.name}` }),
+          pictures: [{ index: 0, name: 'front.png', size: 10 }],
+        }),
+      );
+      expect(await screen.findByText('Title of a/duck.3mf')).toBeTruthy();
+      expect(screen.getByText('set.zip › a/duck.3mf')).toBeTruthy();
+      expect(
+        screen.getByRole('img', { name: 'Project picture: front.png' }).getAttribute('src'),
+      ).toBe('/api/parts/100/pictures/0');
+    });
+
+    it('asks only for the 3MF pieces of present zips', async () => {
+      const load = vi.fn().mockResolvedValue({ info: info({ title: 'Duck' }), pictures: [] });
+      showParts([zip(1, ['a.stl', 'b.3MF', 'c.obj']), zip(2, ['gone.3mf'], 'missing')], load);
+      await screen.findByText('Duck');
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load.mock.calls[0]?.[0]).toMatchObject({ name: 'b.3MF' });
+    });
+
+    it('is left out when the page has no way to load it', async () => {
+      const loadFileInfo = vi.fn().mockResolvedValue({ info: null, pictures: [] });
+      render(
+        <ProjectInfo
+          files={[zip(1, ['a.3mf'])]}
+          loadFileInfo={loadFileInfo}
+          pictureUrl={pictureUrl}
+          retryKey={0}
+        />,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screen.queryByRole('heading')).toBeNull();
+    });
+
+    it('shows nothing for a piece with nothing in it, or that cannot be loaded', async () => {
+      const load = vi
+        .fn()
+        .mockResolvedValueOnce({ info: info(), pictures: [] })
+        .mockRejectedValueOnce(new Error('down'));
+      showParts([zip(1, ['a.3mf', 'b.3mf'])], load);
+      await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+      expect(screen.queryByRole('heading')).toBeNull();
+    });
   });
 });

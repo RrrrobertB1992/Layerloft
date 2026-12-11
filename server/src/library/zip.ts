@@ -96,6 +96,31 @@ export function openZipModelEntry(
 }
 
 /**
+ * One model file inside a zip, unpacked into memory, for reading a 3MF that is
+ * inside a zip. Refused (a `ZipEntryError`) above `maxBytes`, and also if the
+ * entry turns out to be bigger than the zip said. Nothing is written to disk.
+ */
+export async function readZipModelEntry(
+  zipPath: string,
+  entryName: string,
+  maxBytes: number,
+): Promise<Buffer> {
+  const { stream } = await openZipModelEntry(zipPath, entryName, maxBytes);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    const piece = chunk as Buffer;
+    total += piece.length;
+    if (total > maxBytes) {
+      stream.destroy();
+      throw new ZipEntryError('too-big', 'That piece is bigger than the zip said.');
+    }
+    chunks.push(piece);
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
  * True if a zip entry is a material library (`.mtl`) that goes with an OBJ.
  * Folders and macOS resource-fork files are not.
  */

@@ -75,6 +75,10 @@ export interface LibraryApi {
   getFileInfo(file: ModelFile): Promise<FileInfoResponse>;
   /** Where one project picture of a 3MF can be loaded from. */
   pictureUrl(file: ModelFile, picture: ProjectPicture): string;
+  /** The same for a 3MF inside a zip. Nothing for other pieces. */
+  getPartInfo(part: ModelPart): Promise<FileInfoResponse>;
+  /** Where one project picture of a 3MF inside a zip can be loaded from. */
+  partPictureUrl(part: ModelPart, picture: ProjectPicture): string;
   /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
   thumbnailUrl(model: Model): string;
   /** Where the thumbnail of a piece of a zip is. */
@@ -188,6 +192,12 @@ export const httpApi: LibraryApi = {
   },
   pictureUrl(file, picture) {
     return `/api/files/${file.id}/pictures/${picture.index}`;
+  },
+  async getPartInfo(part) {
+    return await request<FileInfoResponse>(`/api/parts/${part.id}/info`);
+  },
+  partPictureUrl(part, picture) {
+    return `/api/parts/${part.id}/pictures/${picture.index}`;
   },
   thumbnailUrl(model) {
     return `/api/thumbnails/${model.hash}`;

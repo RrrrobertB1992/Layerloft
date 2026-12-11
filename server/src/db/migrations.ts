@@ -158,4 +158,34 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (file_id, position)
   ) STRICT;
   `,
+
+  // 8: the same for a 3MF inside a zip, by the id of its piece in
+  // `model_parts`. `file_hash` is the hash of the zip, so a changed zip is read
+  // again. Removing a piece removes what was read from it.
+  `
+  CREATE TABLE part_info (
+    part_id INTEGER PRIMARY KEY REFERENCES model_parts (id) ON DELETE CASCADE,
+    file_hash TEXT NOT NULL,
+    reader_version INTEGER NOT NULL,
+    read_at TEXT NOT NULL,
+    ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    title TEXT NOT NULL DEFAULT '',
+    designer TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    license TEXT NOT NULL DEFAULT '',
+    copyright TEXT NOT NULL DEFAULT '',
+    creation_date TEXT NOT NULL DEFAULT '',
+    modification_date TEXT NOT NULL DEFAULT '',
+    application TEXT NOT NULL DEFAULT '',
+    unit TEXT NOT NULL DEFAULT ''
+  ) STRICT;
+
+  CREATE TABLE part_pictures (
+    part_id INTEGER NOT NULL REFERENCES model_parts (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    PRIMARY KEY (part_id, position)
+  ) STRICT;
+  `,
 ];

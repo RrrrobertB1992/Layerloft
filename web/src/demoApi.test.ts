@@ -1,4 +1,4 @@
-import type { Model, ModelFile } from '@layerloft/shared';
+import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDemoApi } from './demoApi';
 
@@ -119,5 +119,32 @@ describe('demo API', () => {
     expect(api.pictureUrl({ id: -4 } as ModelFile, { index: 1, name: 'front.JPG', size: 1 })).toBe(
       'pictures/4/1.jpg',
     );
+  });
+
+  it('reads the information of a 3MF inside a sample zip from what was written when the demo was built', async () => {
+    const response = { info: null, pictures: [{ index: 0, name: 'a.png', size: 5 }] };
+    const fetchMock = stubFetch({ ok: true, json: () => Promise.resolve(response) });
+    const api = createDemoApi();
+
+    expect(await api.getPartInfo({ id: -7, name: 'x/cone.3MF' } as ModelPart)).toEqual(response);
+    expect(fetchMock).toHaveBeenCalledWith('part-info/7.json');
+    expect(api.partPictureUrl({ id: -7 } as ModelPart, { index: 2, name: 'a.JPG', size: 1 })).toBe(
+      'part-pictures/7/2.jpg',
+    );
+  });
+
+  it('has no information for other pieces, or when the file is not there', async () => {
+    const fetchMock = stubFetch({ ok: false });
+    const api = createDemoApi();
+
+    expect(await api.getPartInfo({ id: -1, name: 'cone.stl' } as ModelPart)).toEqual({
+      info: null,
+      pictures: [],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await api.getPartInfo({ id: -2, name: 'cone.3mf' } as ModelPart)).toEqual({
+      info: null,
+      pictures: [],
+    });
   });
 });
