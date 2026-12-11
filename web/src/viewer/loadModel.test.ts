@@ -1,7 +1,7 @@
 import { Mesh, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
-import { checkUnpackedSize, loadModelObject } from './loadModel';
+import { checkUnpackedSize, loadModelObject, materialsUrls } from './loadModel';
 
 const ASCII_STL = `solid tri
 facet normal 0 0 1
@@ -158,15 +158,28 @@ describe('loadModelObject', () => {
       expect(meshes(object)[0]?.geometry.getAttribute('position').count).toBe(3);
     });
 
-    it('does not ask for materials when there is no place to ask', async () => {
-      const fetchMock = vi.fn(async () => ({
+    it('finds the .mtl next to the OBJ when there is no server (the demo)', async () => {
+      const fetchMock = vi.fn(async (url: string) => ({
         ok: true,
         status: 200,
-        text: async () => `mtllib a.mtl\n${FACE}`,
+        text: async () =>
+          url.endsWith('.mtl')
+            ? 'newmtl blue\nKd 0 0 1\n'
+            : 'mtllib my cone.mtl\nv 0 0 0\nv 10 0 0\nv 0 10 0\nusemtl blue\nf 1 2 3\n',
       }));
       vi.stubGlobal('fetch', fetchMock);
-      await loadModelObject('/samples/a.obj', 'obj');
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const object = await loadModelObject('samples/cone.obj', 'obj');
+      expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+        'samples/cone.obj',
+        'samples/my%20cone.mtl',
+      ]);
+      expect(colorsOf(object)[2]).toBeGreaterThan(0.5);
+    });
+
+    it('only asks for plain .mtl names without a server', () => {
+      const text = 'mtllib ../a.mtl\nmtllib sub/b.mtl\nmtllib c.txt\nmtllib .mtl\nmtllib ok.mtl\n';
+      expect(materialsUrls('samples/x.obj', text)).toEqual(['samples/ok.mtl']);
+      expect(materialsUrls('/api/files/3/content', text)).toEqual(['/api/files/3/materials']);
     });
   });
 
