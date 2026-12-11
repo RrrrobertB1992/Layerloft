@@ -215,4 +215,13 @@ export function demoPartPath(part: { id: number; name: string }): string {
   return `parts/${part.id}${/^\.[a-z0-9]{1,8}$/.test(extension) ? extension : ''}`;
 }
 
+/**
+ * Where the static demo keeps the material library (`.mtl`) of a piece of a
+ * sample zip that is an OBJ, next to the unpacked piece. Named by the piece's
+ * id only, like `demoPartPath`.
+ */
+export function demoPartMaterialsPath(part: { id: number }): string {
+  return `parts/${part.id}.mtl`;
+}
+
 export * from './plate.js';
