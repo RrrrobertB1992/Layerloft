@@ -15,7 +15,14 @@ import { ModelPage, type TagEditing } from './components/ModelPage';
 import type { NotesEditing } from './components/NotesEditor';
 import { ModelTable } from './components/ModelTable';
 import { SearchBox } from './components/SearchBox';
-import { matchesSearch, searchWords } from './search';
+import {
+  loadSearchMode,
+  matchesSearch,
+  saveSearchMode,
+  searchWords,
+  zipReasons,
+  type SearchMode,
+} from './search';
 import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
@@ -102,6 +109,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [scanError, setScanError] = useState<string | null>(null);
   const [route, setRoute] = useState(readRoute);
   const [changeCount, setChangeCount] = useState(0);
+  const [searchMode, setSearchMode] = useState<SearchMode>(loadSearchMode);
   const [notes, setNotesIndex] = useState<Map<number, string>>(new Map());
 
   useEffect(() => {
@@ -215,6 +223,11 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
     };
   }, [api, searching, models]);
 
+  function chooseSearchMode(mode: SearchMode) {
+    setSearchMode(mode);
+    saveSearchMode(mode);
+  }
+
   function changeQuery(next: string) {
     // Replaces the address, so typing does not fill the Back button with steps.
     window.history.replaceState(null, '', next === '' ? '#/' : `#/?q=${encodeURIComponent(next)}`);
@@ -244,8 +257,18 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
       ? byStatus
       : byStatus.filter((model) => activeTags.every((id) => model.tags.some((t) => t.id === id)));
   const visible = searching
-    ? byTags.filter((model) => matchesSearch(model, words, notes.get(model.id)))
+    ? byTags.filter((model) => matchesSearch(model, words, notes.get(model.id), searchMode))
     : byTags;
+  // Which files inside zips made a model match, for the models that matched only that way.
+  const reasons = new Map<number, string[]>();
+  if (searching && searchMode === 'reason') {
+    for (const model of visible) {
+      const names = zipReasons(model, words, notes.get(model.id));
+      if (names.length > 0) {
+        reasons.set(model.id, names);
+      }
+    }
+  }
   const usedTags = tagList.filter((tag) => tag.modelCount > 0 || activeTags.includes(tag.id));
 
   let emptyKind: EmptyKind | null = null;
@@ -371,7 +394,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
         </p>
       )}
 
-      {inSettings && demo && <DemoSettings />}
+      {inSettings && demo && (
+        <DemoSettings searchMode={searchMode} onSearchModeChange={chooseSearchMode} />
+      )}
 
       {inSettings && !demo && (
         <SettingsPage
@@ -379,6 +404,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           hasSamples={samples.length > 0}
           showSamples={showSamples}
           onShowSamplesChange={chooseShowSamples}
+          searchMode={searchMode}
+          onSearchModeChange={chooseSearchMode}
           onLibraryChanged={() => void refresh()}
           changeCount={changeCount}
         />
@@ -483,9 +510,10 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
               thumbnailUrl={api.thumbnailUrl}
               retryKey={changeCount}
               size={gridSize}
+              reasons={reasons}
             />
           ) : (
-            <ModelTable models={visible} />
+            <ModelTable models={visible} reasons={reasons} />
           )}
         </>
       )}

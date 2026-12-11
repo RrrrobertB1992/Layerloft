@@ -4,6 +4,7 @@ import { DEFAULT_GRID_SIZE, GRID_COLUMNS, type SizeId } from '../thumbnailSizes'
 import { fileTypeLabel, folderName, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { NoteIcon } from './NoteIcon';
+import { SearchReason } from './SearchReason';
 import { SampleBadge } from './SampleBadge';
 import { TagList } from './TagList';
 import { Thumbnail } from './Thumbnail';
@@ -13,6 +14,7 @@ export function ModelGrid({
   thumbnailUrl,
   retryKey,
   size = DEFAULT_GRID_SIZE,
+  reasons,
 }: {
   models: Model[];
   thumbnailUrl: (model: Model) => string;
@@ -20,6 +22,8 @@ export function ModelGrid({
   retryKey: number;
   /** How many cards are in a row. */
   size?: SizeId;
+  /** For a search: the files inside zips that made a model match. */
+  reasons?: Map<number, string[]> | undefined;
 }) {
   return (
     <ul className="grid" style={{ '--grid-columns': GRID_COLUMNS[size] } as CSSProperties}>
@@ -54,6 +58,7 @@ export function ModelGrid({
                   {folderName(model.path)}
                 </p>
               )}
+              <SearchReason names={reasons?.get(model.id)} />
               <TagList tags={model.tags} />
             </div>
           </li>

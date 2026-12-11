@@ -2,10 +2,18 @@ import type { Model } from '@layerloft/shared';
 import { fileTypeLabel, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { NoteIcon } from './NoteIcon';
+import { SearchReason } from './SearchReason';
 import { SampleBadge } from './SampleBadge';
 import { TagList } from './TagList';
 
-export function ModelTable({ models }: { models: Model[] }) {
+export function ModelTable({
+  models,
+  reasons,
+}: {
+  models: Model[];
+  /** For a search: the files inside zips that made a model match. */
+  reasons?: Map<number, string[]> | undefined;
+}) {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -31,6 +39,7 @@ export function ModelTable({ models }: { models: Model[] }) {
                   </a>
                   {model.hasNotes && <NoteIcon />}
                   {model.source === 'sample' && <SampleBadge />}
+                  <SearchReason names={reasons?.get(model.id)} />
                 </th>
                 <td>{fileTypeLabel(model.name)}</td>
                 <td>{formatBytes(model.size)}</td>

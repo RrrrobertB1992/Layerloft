@@ -1057,3 +1057,30 @@ button.file-link[aria-pressed='true'] {
   font-size: 0.9rem;
   white-space: nowrap;
 }
+
+.search-reason {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-modes {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 0.5rem;
+}
+
+.search-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.search-mode .settings-help {
+  display: block;
+  margin: 0.1rem 0 0;
+}

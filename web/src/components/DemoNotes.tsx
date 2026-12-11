@@ -1,4 +1,6 @@
+import type { SearchMode } from '../search';
 import { PreviewSettings } from './PreviewSettings';
+import { SearchSettings } from './SearchSettings';
 
 /** The strip at the top of every page of the demo. */
 export function DemoBanner() {
@@ -24,7 +26,13 @@ export function DemoBanner() {
 }
 
 /** The Settings page of the demo. There are no folders to watch. */
-export function DemoSettings() {
+export function DemoSettings({
+  searchMode,
+  onSearchModeChange,
+}: {
+  searchMode: SearchMode;
+  onSearchModeChange: (mode: SearchMode) => void;
+}) {
   return (
     <section className="settings" aria-labelledby="settings-title">
       <h2 id="settings-title">Settings</h2>
@@ -35,6 +43,7 @@ export function DemoSettings() {
         computer. Run Layerloft yourself to use your own models.
       </p>
 
+      <SearchSettings mode={searchMode} onChange={onSearchModeChange} />
       <PreviewSettings />
     </section>
   );

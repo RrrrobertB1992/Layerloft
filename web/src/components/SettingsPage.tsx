@@ -2,7 +2,9 @@ import type { Folder, FolderSummary } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
 import { FolderPicker } from './FolderPicker';
+import type { SearchMode } from '../search';
 import { PreviewSettings } from './PreviewSettings';
+import { SearchSettings } from './SearchSettings';
 import { TagSettings } from './TagSettings';
 import { ThumbnailSettings } from './ThumbnailSettings';
 
@@ -41,6 +43,8 @@ export function SettingsPage({
   hasSamples,
   showSamples,
   onShowSamplesChange,
+  searchMode,
+  onSearchModeChange,
   onLibraryChanged,
   changeCount,
 }: {
@@ -49,6 +53,8 @@ export function SettingsPage({
   hasSamples: boolean;
   showSamples: boolean;
   onShowSamplesChange: (show: boolean) => void;
+  searchMode: SearchMode;
+  onSearchModeChange: (mode: SearchMode) => void;
   /** Called after a folder is added or removed, so the library can reload. */
   onLibraryChanged: () => void;
   /** Goes up whenever the server says something changed, so the list reloads. */
@@ -250,6 +256,7 @@ export function SettingsPage({
         </>
       )}
 
+      <SearchSettings mode={searchMode} onChange={onSearchModeChange} />
       <ThumbnailSettings />
       <PreviewSettings />
     </section>

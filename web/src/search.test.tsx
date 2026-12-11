@@ -1,10 +1,10 @@
 import type { Model } from '@layerloft/shared';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { LibraryApi } from './api';
 import { createDemoApi } from './demoApi';
-import { matchesSearch, searchWords } from './search';
+import { describeReasons, matchesSearch, searchWords, zipReasons } from './search';
 
 function model(id: number, name: string, extra: Partial<Model> = {}): Model {
   return {
@@ -222,5 +222,108 @@ describe('search in the demo', () => {
     type('cube');
     expect(screen.queryByText('sample-cone.stl')).toBeNull();
     expect(screen.getByText('sample-cube.stl')).toBeTruthy();
+  });
+});
+
+describe('files inside zips', () => {
+  it('are searched unless the mode is names only', () => {
+    expect(matchesSearch(lidFiles, ['lid'], undefined, 'reason')).toBe(true);
+    expect(matchesSearch(lidFiles, ['lid'], undefined, 'zips')).toBe(true);
+    expect(matchesSearch(lidFiles, ['lid'], undefined, 'names')).toBe(false);
+    expect(matchesSearch(lidFiles, ['box'], undefined, 'names')).toBe(true);
+  });
+
+  it('give a reason only when the model matched through them', () => {
+    expect(zipReasons(lidFiles, ['lid'], undefined)).toEqual(['lid.stl']);
+    expect(zipReasons(lidFiles, ['box'], undefined)).toEqual([]);
+    // Matched by the name for one word and the zip for the other: the zip is still the reason.
+    expect(zipReasons(lidFiles, ['box', 'lid'], undefined)).toEqual(['lid.stl']);
+    expect(zipReasons(cone, ['cone'], undefined)).toEqual([]);
+    // The name already matches, so the zip is not the reason.
+    const named = model(4, 'lid-box.zip');
+    named.files[0]!.parts = [{ id: 40, name: 'parts/lid.stl', size: 5, thumbnail: '' }];
+    expect(zipReasons(named, ['lid'], undefined)).toEqual([]);
+  });
+
+  it('are listed with at most two names', () => {
+    expect(describeReasons(['a.stl'])).toBe('a.stl');
+    expect(describeReasons(['a.stl', 'b.stl'])).toBe('a.stl, b.stl');
+    expect(describeReasons(['a.stl', 'b.stl', 'c.stl', 'd.stl'])).toBe('a.stl, b.stl +2 more');
+  });
+});
+
+describe('the way of searching', () => {
+  async function open() {
+    render(<App api={fakeApi()} />);
+    await screen.findByText('cone.stl');
+  }
+
+  it('shows which file in a zip matched, by default', async () => {
+    await open();
+    type('lid');
+    expect(screen.getByText('Matches: lid.stl')).toBeTruthy();
+    type('box');
+    expect(screen.queryByText(/Matches:/)).toBeNull();
+    type('cone');
+    expect(screen.queryByText(/Matches:/)).toBeNull();
+  });
+
+  it('shows it in the list view too', async () => {
+    localStorage.setItem('layerloft.view', 'list');
+    await open();
+    type('lid');
+    expect(screen.getByText('Matches: lid.stl')).toBeTruthy();
+  });
+
+  it('shows no explanation when you choose to search zips without one', async () => {
+    localStorage.setItem('layerloft.searchMode', 'zips');
+    await open();
+    type('lid');
+    expect(shown()).toEqual(['box.zip']);
+    expect(screen.queryByText(/Matches:/)).toBeNull();
+  });
+
+  it('skips files inside zips when you choose model names only', async () => {
+    localStorage.setItem('layerloft.searchMode', 'names');
+    await open();
+    type('lid');
+    expect(shown()).toEqual([]);
+    type('box');
+    expect(shown()).toEqual(['box.zip']);
+  });
+
+  it('ignores a saved choice it does not know', async () => {
+    localStorage.setItem('layerloft.searchMode', 'bogus');
+    await open();
+    type('lid');
+    expect(screen.getByText('Matches: lid.stl')).toBeTruthy();
+  });
+
+  it('is chosen in Settings, saved, and applies when you go back to the library', async () => {
+    await open();
+    goTo('#/settings');
+    const group = await screen.findByRole('radiogroup', { name: 'How to search' });
+    const radios = within(group).getAllByRole('radio') as HTMLInputElement[];
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false]);
+
+    fireEvent.click(within(group).getByLabelText(/Model names only/));
+    expect(localStorage.getItem('layerloft.searchMode')).toBe('names');
+    expect((within(group).getByLabelText(/Model names only/) as HTMLInputElement).checked).toBe(
+      true,
+    );
+
+    goTo('#/?q=lid');
+    await waitFor(() => expect(shown()).toEqual([]));
+  });
+
+  it('is in the demo settings too', async () => {
+    const api = createDemoApi();
+    api.listModels = vi.fn().mockResolvedValue([]);
+    api.listSamples = vi.fn().mockResolvedValue([model(-1, 's.stl', { source: 'sample' })]);
+    render(<App api={api} demo />);
+    await screen.findByText('s.stl');
+    goTo('#/settings');
+    fireEvent.click(await screen.findByLabelText(/Search inside zips, no explanation/));
+    expect(localStorage.getItem('layerloft.searchMode')).toBe('zips');
   });
 });
