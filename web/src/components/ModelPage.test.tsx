@@ -259,7 +259,7 @@ describe('the size of the pictures on the page', () => {
     window.localStorage.setItem('layerloft.detailThumbnailSize', 'large');
     show([zip([[11, 'a.stl']])]);
 
-    expect(sizes()).toEqual(['16rem', '7rem']);
+    expect(sizes()).toEqual(['16rem', '12rem']);
   });
 });
 

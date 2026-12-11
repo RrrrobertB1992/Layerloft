@@ -25,10 +25,10 @@ export const GRID_CARD_REM: Record<SizeId, number> = {
  */
 export const DETAIL_REM: Record<SizeId, { picture: number; piece: number }> = {
   tiny: { picture: 5.5, piece: 2.5 },
-  small: { picture: 8, piece: 3.5 },
-  medium: { picture: 12, piece: 5 },
-  large: { picture: 16, piece: 7 },
-  huge: { picture: 24, piece: 10 },
+  small: { picture: 8, piece: 5 },
+  medium: { picture: 12, piece: 8 },
+  large: { picture: 16, piece: 12 },
+  huge: { picture: 24, piece: 16 },
 };
 
 export const DEFAULT_GRID_SIZE: SizeId = 'small';
