@@ -1,7 +1,7 @@
 import type { Object3D } from 'three';
 import { useEffect, useRef, useState } from 'react';
 import type { ViewableFormat } from '../viewer/formats';
-import { loadModelObject } from '../viewer/loadModel';
+import { breathe, loadModelObject } from '../viewer/loadModel';
 import { buildPlate } from '../viewer/plate';
 import { createViewerScene, type ViewerScene } from '../viewer/scene';
 import { loadSlicerColorsOn, saveSlicerColorsOn } from '../viewer/settings';
@@ -56,7 +56,8 @@ export default function ModelViewer({
     );
 
     loading
-      .then((objects) => {
+      .then(async (objects) => {
+        await breathe();
         if (controller.signal.aborted) {
           return;
         }

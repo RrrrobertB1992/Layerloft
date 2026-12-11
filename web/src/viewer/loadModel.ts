@@ -33,6 +33,17 @@ export function checkUnpackedSize(data: ArrayBuffer, maxBytes = MAX_UNPACKED_MB 
   }
 }
 
+/**
+ * Lets the browser handle clicks, scrolling and drawing before the next step
+ * of loading. Reading a model runs on the page itself, so without this the
+ * page would be frozen until the whole model is ready.
+ */
+export function breathe(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
 function material(): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: 0xb8c4d6, roughness: 0.55, metalness: 0.1 });
 }
@@ -126,18 +137,25 @@ export async function loadModelObject(
 
     if (format === '3mf') {
       const data = await response.arrayBuffer();
+      await breathe();
       checkUnpackedSize(data);
+      await breathe();
       // A file from OrcaSlicer or Bambu Studio has its colors in its own settings.
-      let slicer: Mesh | null = null;
+      let mesh: ReturnType<typeof readSlicerMesh> = null;
       try {
-        const mesh = readSlicerMesh(data);
-        slicer = mesh === null ? null : slicerObject(mesh);
+        mesh = readSlicerMesh(data);
       } catch {
         // Not readable that way. The standard loader below tries it, and says if it can't.
       }
-      if (slicer !== null) {
-        return slicer;
+      if (mesh !== null) {
+        await breathe();
+        try {
+          return slicerObject(mesh);
+        } catch {
+          // Same: the standard loader below has a go.
+        }
       }
+      await breathe();
       // The loader keeps the colors and materials of the file.
       const group = new ThreeMFLoader().parse(data);
       let found = 0;
