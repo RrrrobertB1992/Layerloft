@@ -1,7 +1,7 @@
 import { Mesh, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
-import { checkUnpackedSize, loadModelObject } from './loadModel';
+import { checkUnpackedSize, loadModelObject, materialsUrls } from './loadModel';
 
 const ASCII_STL = `solid tri
 facet normal 0 0 1
@@ -105,6 +105,82 @@ describe('loadModelObject', () => {
     const [mesh] = meshes(object);
     expect(mesh?.geometry.getAttribute('position').count).toBe(3);
     expect(mesh?.geometry.getAttribute('normal')).toBeDefined();
+  });
+
+  describe('colored OBJ', () => {
+    const FACE = 'v 0 0 0 1 0 0\nv 10 0 0 1 0 0\nv 0 10 0 1 0 0\nf 1 2 3\n';
+
+    function colorsOf(object: Object3D): number[] {
+      const [mesh] = meshes(object);
+      return [...((mesh?.geometry.getAttribute('color').array ?? []) as Float32Array)];
+    }
+
+    it('shows the colors of the vertices', async () => {
+      respond(FACE);
+      const object = await loadModelObject('/api/files/3/content', 'obj');
+      expect(object.userData.slicerColors).toBe(true);
+      expect(colorsOf(object)[0]).toBeGreaterThan(0.5);
+      expect(colorsOf(object)[1]).toBe(0);
+    });
+
+    it('asks for the materials of an OBJ that names a library', async () => {
+      const fetchMock = vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          url.endsWith('/materials')
+            ? 'newmtl blue\nKd 0 0 1\n'
+            : 'mtllib a.mtl\nv 0 0 0\nv 10 0 0\nv 0 10 0\nusemtl blue\nf 1 2 3\n',
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      const object = await loadModelObject('/api/files/3/content', 'obj');
+      expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+        '/api/files/3/content',
+        '/api/files/3/materials',
+      ]);
+      expect(colorsOf(object)[2]).toBeGreaterThan(0.5);
+      expect(colorsOf(object)[0]).toBe(0);
+    });
+
+    it('draws the plain OBJ when the library is missing', async () => {
+      const fetchMock = vi.fn(async (url: string) =>
+        url.endsWith('/materials')
+          ? { ok: false, status: 404, text: async () => '' }
+          : {
+              ok: true,
+              status: 200,
+              text: async () => 'mtllib a.mtl\nv 0 0 0\nv 10 0 0\nv 0 10 0\nusemtl blue\nf 1 2 3\n',
+            },
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const object = await loadModelObject('/api/files/3/content', 'obj');
+      expect(object.userData.slicerColors).toBeUndefined();
+      expect(meshes(object)[0]?.geometry.getAttribute('position').count).toBe(3);
+    });
+
+    it('finds the .mtl next to the OBJ when there is no server (the demo)', async () => {
+      const fetchMock = vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          url.endsWith('.mtl')
+            ? 'newmtl blue\nKd 0 0 1\n'
+            : 'mtllib my cone.mtl\nv 0 0 0\nv 10 0 0\nv 0 10 0\nusemtl blue\nf 1 2 3\n',
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      const object = await loadModelObject('samples/cone.obj', 'obj');
+      expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+        'samples/cone.obj',
+        'samples/my%20cone.mtl',
+      ]);
+      expect(colorsOf(object)[2]).toBeGreaterThan(0.5);
+    });
+
+    it('only asks for plain .mtl names without a server', () => {
+      const text = 'mtllib ../a.mtl\nmtllib sub/b.mtl\nmtllib c.txt\nmtllib .mtl\nmtllib ok.mtl\n';
+      expect(materialsUrls('samples/x.obj', text)).toEqual(['samples/ok.mtl']);
+      expect(materialsUrls('/api/files/3/content', text)).toEqual(['/api/files/3/materials']);
+    });
   });
 
   it('loads a 3MF, and keeps the color it has', async () => {

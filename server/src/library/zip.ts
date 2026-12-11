@@ -92,6 +92,36 @@ export function openZipModelEntry(
   entryName: string,
   maxBytes = MAX_PART_BYTES,
 ): Promise<ZipEntryStream> {
+  return openZipEntry(zipPath, entryName, maxBytes, isModelEntry);
+}
+
+/**
+ * True if a zip entry is a material library (`.mtl`) that goes with an OBJ.
+ * Folders and macOS resource-fork files are not.
+ */
+function isMaterialEntry(fileName: string): boolean {
+  if (fileName.endsWith('/') || fileName.split('/')[0] === '__MACOSX') {
+    return false;
+  }
+  const base = fileName.split('/').pop() ?? '';
+  return !base.startsWith('._') && path.extname(base).toLowerCase() === '.mtl';
+}
+
+/** Like `openZipModelEntry`, for the material library of an OBJ. */
+export function openZipMaterialEntry(
+  zipPath: string,
+  entryName: string,
+  maxBytes: number,
+): Promise<ZipEntryStream> {
+  return openZipEntry(zipPath, entryName, maxBytes, isMaterialEntry);
+}
+
+function openZipEntry(
+  zipPath: string,
+  entryName: string,
+  maxBytes: number,
+  allowed: (fileName: string) => boolean,
+): Promise<ZipEntryStream> {
   return new Promise((resolve, reject) => {
     yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (openError, zipfile) => {
       if (openError !== null) {
@@ -117,7 +147,7 @@ export function openZipModelEntry(
         fail(new ZipEntryError('missing', 'That piece is no longer in the zip.')),
       );
       zipfile.on('entry', (entry: yauzl.Entry) => {
-        if (entry.fileName !== entryName || !isModelEntry(entry.fileName)) {
+        if (entry.fileName !== entryName || !allowed(entry.fileName)) {
           zipfile.readEntry();
           return;
         }

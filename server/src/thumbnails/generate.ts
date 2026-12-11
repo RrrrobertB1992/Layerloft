@@ -5,6 +5,13 @@ import { openZipModelEntry } from '../library/zip.js';
 import { readEmbeddedPicture } from './embedded.js';
 import { MeshError, parseObj, parseStl, type Mesh } from './mesh.js';
 import { encodePng } from './png.js';
+import {
+  headOf,
+  loadMaterials,
+  siblingReader,
+  zipReader,
+  type MaterialReader,
+} from './materials.js';
 import { pieceThumbnailHash } from './pieceHash.js';
 import { renderMeshes } from './render.js';
 import { parse3mf } from './threeMf.js';
@@ -79,11 +86,21 @@ function formatOf(name: string): Format | null {
   return extension === 'stl' || extension === 'obj' || extension === '3mf' ? extension : null;
 }
 
-function parseMesh(format: Format, data: Buffer): Promise<Mesh> {
+/** Where an OBJ finds its material library: next to it, or in the same zip. */
+type MaterialSource = MaterialReader | null;
+
+async function parseMesh(
+  format: Format,
+  data: Buffer,
+  materials: MaterialSource = null,
+): Promise<Mesh> {
   if (format === '3mf') {
     return parse3mf(data);
   }
-  return Promise.resolve(format === 'stl' ? parseStl(data) : parseObj(data));
+  if (format === 'stl') {
+    return parseStl(data);
+  }
+  return parseObj(data, materials === null ? '' : await loadMaterials(headOf(data), materials));
 }
 
 async function collect(stream: AsyncIterable<unknown>): Promise<Buffer> {
@@ -120,7 +137,7 @@ async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Me
     if (format === null || (await stat(target.path)).size > maxBytes) {
       return null;
     }
-    return [await parseMesh(format, await readFile(target.path))];
+    return [await parseMesh(format, await readFile(target.path), siblingReader(target.path))];
   }
 
   const pieces = drawablePieces(target);
@@ -139,7 +156,9 @@ async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Me
   const meshes: Mesh[] = [];
   for (const piece of chosen) {
     const data = await readPiece(target, piece, maxBytes);
-    meshes.push(await parseMesh(formatOf(piece.name) as Format, data));
+    meshes.push(
+      await parseMesh(formatOf(piece.name) as Format, data, zipReader(target.path, piece.name)),
+    );
   }
   return meshes;
 }
@@ -187,7 +206,9 @@ async function piecePng(
       return picture;
     }
   }
-  const image = await renderMeshes([await parseMesh(format, data)]);
+  const image = await renderMeshes([
+    await parseMesh(format, data, zipReader(target.path, piece.name)),
+  ]);
   return encodePng(image.width, image.height, image.rgba);
 }
 
