@@ -5,6 +5,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import type { ViewableFormat } from './formats';
 import { objMaterialLibraries, parseObj } from '@layerloft/shared/threeMf';
+import { breathe } from './breathe';
 import { readSlicerMesh, slicerObject } from './slicerMesh';
 
 const NO_SHAPE = 'This file has no shape to show.';
@@ -31,17 +32,6 @@ export function checkUnpackedSize(data: ArrayBuffer, maxBytes = MAX_UNPACKED_MB 
   if (total > maxBytes || entries > MAX_ENTRIES) {
     throw new Error(`${TOO_BIG} ${Math.round(maxBytes / 1024 / 1024)} MB.`);
   }
-}
-
-/**
- * Lets the browser handle clicks, scrolling and drawing before the next step
- * of loading. Reading a model runs on the page itself, so without this the
- * page would be frozen until the whole model is ready.
- */
-export function breathe(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
 }
 
 function material(): MeshStandardMaterial {
