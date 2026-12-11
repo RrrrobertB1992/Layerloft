@@ -10,9 +10,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./threeMf": {
+      "types": "./dist/threeMf.d.ts",
+      "default": "./dist/threeMf.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "fast-xml-parser": "5.12.1"
   }
 }

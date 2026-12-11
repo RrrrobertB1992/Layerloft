@@ -3,14 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelPage } from './ModelPage';
 
-const scene = { reset: vi.fn(), dispose: vi.fn() };
+const scene = { reset: vi.fn(), redraw: vi.fn(), dispose: vi.fn() };
 const loadModelObject = vi.hoisted(() => vi.fn());
 const createViewerScene = vi.hoisted(() => vi.fn());
 const buildPlate = vi.hoisted(() => vi.fn());
+const hasSlicerObject = vi.hoisted(() => vi.fn());
+const showSlicerColors = vi.hoisted(() => vi.fn());
 
 vi.mock('../viewer/loadModel', () => ({ loadModelObject }));
 vi.mock('../viewer/scene', () => ({ createViewerScene }));
 vi.mock('../viewer/plate', () => ({ buildPlate }));
+vi.mock('../viewer/slicerMesh', () => ({ hasSlicerObject, showSlicerColors }));
 
 const MB = 1024 * 1024;
 
@@ -68,12 +71,55 @@ beforeEach(() => {
   loadModelObject.mockResolvedValue({});
   createViewerScene.mockReturnValue(scene);
   buildPlate.mockReturnValue({ plate: true });
+  hasSlicerObject.mockReturnValue(false);
 });
 
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
   vi.clearAllMocks();
+});
+
+describe('the colors switch of the viewer', () => {
+  const colors = () => screen.queryByRole('button', { name: 'Colors' });
+
+  it('is not there for a file without slicer colors', async () => {
+    show([file(1, 'cone.stl')]);
+    await screen.findByText('Viewing cone.stl');
+    await waitFor(() => expect(createViewerScene).toHaveBeenCalled());
+
+    expect(colors()).toBeNull();
+  });
+
+  it('is on at first for a slicer file, and turns the colors off and on again', async () => {
+    hasSlicerObject.mockReturnValue(true);
+    show([file(1, 'orca.3mf')]);
+    const button = await screen.findByRole('button', { name: 'Colors' });
+    expect(showSlicerColors).toHaveBeenLastCalledWith({}, true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(button);
+
+    expect(showSlicerColors).toHaveBeenLastCalledWith({}, false);
+    expect(scene.redraw).toHaveBeenCalledTimes(1);
+    expect(colors()?.getAttribute('aria-pressed')).toBe('false');
+    expect(window.localStorage.getItem('layerloft.slicerColors')).toBe('false');
+
+    fireEvent.click(colors() as HTMLElement);
+    expect(showSlicerColors).toHaveBeenLastCalledWith({}, true);
+    expect(colors()?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('starts off if it was turned off before', async () => {
+    window.localStorage.setItem('layerloft.slicerColors', 'false');
+    hasSlicerObject.mockReturnValue(true);
+    show([file(1, 'orca.3mf')]);
+
+    const button = await screen.findByRole('button', { name: 'Colors' });
+
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(showSlicerColors).toHaveBeenCalledWith({}, false);
+  });
 });
 
 describe('the preview on the model page', () => {

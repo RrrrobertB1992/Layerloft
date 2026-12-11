@@ -1,18 +1,6 @@
-/**
- * A triangle mesh read from a model file. Everything the thumbnail needs and
- * nothing more: no normals, no textures.
- */
-export interface Mesh {
-  /** x, y, z of the three corners of each triangle, one triangle after the other. */
-  positions: Float32Array;
-  /** r, g, b of each triangle. */
-  colors: Uint8Array;
-}
+import { DEFAULT_COLOR, MeshError, finishMesh, type Mesh } from '@layerloft/shared/threeMf';
 
-export const DEFAULT_COLOR: readonly [number, number, number] = [0xb8, 0xc4, 0xd6];
-
-/** A file that can't be read as a model. The message is meant for the log. */
-export class MeshError extends Error {}
+export { DEFAULT_COLOR, MeshError, type Mesh };
 
 function filled(triangles: number): Uint8Array {
   const colors = new Uint8Array(triangles * 3);
@@ -36,7 +24,7 @@ export function parseStl(data: Buffer): Mesh {
           positions[t * 9 + k] = data.readFloatLE(base + k * 4);
         }
       }
-      return finish({ positions, colors: filled(count) });
+      return finishMesh({ positions, colors: filled(count) });
     }
   }
 
@@ -46,7 +34,7 @@ export function parseStl(data: Buffer): Mesh {
     values.push(Number(match[1]), Number(match[2]), Number(match[3]));
   }
   const triangles = Math.floor(values.length / 9);
-  return finish({
+  return finishMesh({
     positions: Float32Array.from(values.slice(0, triangles * 9)),
     colors: filled(triangles),
   });
@@ -82,36 +70,8 @@ export function parseObj(data: Buffer): Mesh {
       }
     }
   }
-  return finish({
+  return finishMesh({
     positions: Float32Array.from(positions),
     colors: filled(positions.length / 9),
   });
 }
-
-/** Throws if there is no shape, and drops triangles with broken numbers. */
-function finish(mesh: Mesh): Mesh {
-  const triangles = mesh.positions.length / 9;
-  let kept = 0;
-  const positions = new Float32Array(mesh.positions.length);
-  const colors = new Uint8Array(mesh.colors.length);
-  for (let t = 0; t < triangles; t++) {
-    let good = true;
-    for (let k = 0; k < 9; k++) {
-      if (!Number.isFinite(mesh.positions[t * 9 + k])) {
-        good = false;
-        break;
-      }
-    }
-    if (good) {
-      positions.set(mesh.positions.subarray(t * 9, t * 9 + 9), kept * 9);
-      colors.set(mesh.colors.subarray(t * 3, t * 3 + 3), kept * 3);
-      kept++;
-    }
-  }
-  if (kept === 0) {
-    throw new MeshError('the file has no shape');
-  }
-  return { positions: positions.slice(0, kept * 9), colors: colors.slice(0, kept * 3) };
-}
-
-export { finish as finishMesh };

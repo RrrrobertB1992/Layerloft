@@ -821,6 +821,17 @@ input[type='text'] {
   font-size: 0.8125rem;
 }
 
+.viewer-actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
+.viewer-actions button[aria-pressed='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
 .viewer-label {
   min-width: 0;
   overflow: hidden;
