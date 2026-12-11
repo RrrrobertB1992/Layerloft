@@ -70,6 +70,8 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     partThumbnailUrl: (part) => `/thumbs/${part.thumbnail}`,
     getFileInfo: () => Promise.resolve({ info: null, pictures: [] }),
     pictureUrl: (file, picture) => `/pictures/${file.id}/${picture.index}`,
+    getPartInfo: async () => ({ info: null, pictures: [] }),
+    partPictureUrl: (part, picture) => `/part-pictures/${part.id}/${picture.index}`,
     ...overrides,
   };
 }

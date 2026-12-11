@@ -2,32 +2,44 @@ import {
   hasThreeMfInfo,
   type FileInfoResponse,
   type ModelFile,
+  type ModelPart,
   type ProjectPicture,
 } from '@layerloft/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { choosePictures, loadPictureSettings, type PictureSettings } from '../projectPictures';
 
 /** A date as the file wrote it, shortened to the day when it is a full date and time. */
 const dateText = (value: string): string =>
   /^\d{4}-\d{2}-\d{2}T/.test(value) ? value.slice(0, 10) : value;
 
-const isThreeMf = (file: ModelFile): boolean => file.name.toLowerCase().endsWith('.3mf');
+const isThreeMfName = (name: string): boolean => name.toLowerCase().endsWith('.3mf');
+const isThreeMf = (file: ModelFile): boolean => isThreeMfName(file.name);
 
 /** True if there is anything to show for a file. */
 const hasContent = (response: FileInfoResponse): boolean =>
   (response.info !== null && hasThreeMfInfo(response.info)) || response.pictures.length > 0;
 
-function FileProjectInfo({
-  file,
+/** One 3MF to show: a file of the model, or a 3MF inside one of its zips. */
+interface Subject {
+  /** Tells subjects apart: `file-<id>` or `part-<id>`. */
+  key: string;
+  /** What is shown above the information: the name of the file, or of the zip and the piece. */
+  label: string;
+  /** True for a 3MF inside a zip. Its name is always shown, so it is clear where it is from. */
+  nested: boolean;
+  load: () => Promise<FileInfoResponse>;
+  pictureUrl: (picture: ProjectPicture) => string;
+}
+
+function SubjectInfo({
+  subject,
   response,
   settings,
-  pictureUrl,
   showName,
 }: {
-  file: ModelFile;
+  subject: Subject;
   response: FileInfoResponse;
   settings: PictureSettings;
-  pictureUrl: (file: ModelFile, picture: ProjectPicture) => string;
   showName: boolean;
 }) {
   const { info, pictures } = response;
@@ -49,7 +61,7 @@ function FileProjectInfo({
 
   return (
     <div className="project-info">
-      {showName && <p className="project-info-file">{file.name}</p>}
+      {showName && <p className="project-info-file">{subject.label}</p>}
       {shownFacts.length > 0 && (
         <dl className="detail-facts">
           {shownFacts.map(([label, value]) => (
@@ -68,9 +80,9 @@ function FileProjectInfo({
         <ul className="project-pictures" aria-label="Project pictures">
           {shown.map((picture) => (
             <li key={picture.index}>
-              <a href={pictureUrl(file, picture)} target="_blank" rel="noopener noreferrer">
+              <a href={subject.pictureUrl(picture)} target="_blank" rel="noopener noreferrer">
                 <img
-                  src={pictureUrl(file, picture)}
+                  src={subject.pictureUrl(picture)}
                   alt={`Project picture: ${picture.name}`}
                   loading="lazy"
                 />
@@ -91,7 +103,8 @@ function FileProjectInfo({
 
 /**
  * What the 3MF files of a model say about themselves (title, designer,
- * license, and so on) and the pictures stored in their projects. Nothing is
+ * license, and so on) and the pictures stored in their projects. That includes
+ * the 3MF files inside its zips, when `loadPartInfo` is given. Nothing is
  * shown, not even the heading, for a model without 3MF files or for a 3MF that
  * has none of it. This is read-only: Layerloft never changes the file.
  *
@@ -102,25 +115,53 @@ export function ProjectInfo({
   files,
   loadFileInfo,
   pictureUrl,
+  loadPartInfo,
+  partPictureUrl,
   retryKey,
 }: {
   files: ModelFile[];
   loadFileInfo: (file: ModelFile) => Promise<FileInfoResponse>;
   pictureUrl: (file: ModelFile, picture: ProjectPicture) => string;
+  loadPartInfo?: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined;
+  partPictureUrl?: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
   retryKey: number;
 }) {
-  const [responses, setResponses] = useState<ReadonlyMap<number, FileInfoResponse>>(new Map());
+  const [responses, setResponses] = useState<ReadonlyMap<string, FileInfoResponse>>(new Map());
   // The picture limits are chosen in Settings, so they are read when the page opens.
   const [settings] = useState(loadPictureSettings);
-  const threeMf = files.filter((file) => isThreeMf(file) && file.status === 'present');
+
+  const subjects = useMemo((): Subject[] => {
+    const present = files.filter((file) => file.status === 'present');
+    const list: Subject[] = present.filter(isThreeMf).map((file) => ({
+      key: `file-${file.id}`,
+      label: file.name,
+      nested: false,
+      load: () => loadFileInfo(file),
+      pictureUrl: (picture) => pictureUrl(file, picture),
+    }));
+    if (loadPartInfo !== undefined && partPictureUrl !== undefined) {
+      for (const file of present) {
+        for (const part of file.parts.filter((candidate) => isThreeMfName(candidate.name))) {
+          list.push({
+            key: `part-${part.id}`,
+            label: `${file.name} › ${part.name}`,
+            nested: true,
+            load: () => loadPartInfo(part),
+            pictureUrl: (picture) => partPictureUrl(part, picture),
+          });
+        }
+      }
+    }
+    return list;
+  }, [files, loadFileInfo, pictureUrl, loadPartInfo, partPictureUrl]);
 
   useEffect(() => {
     let current = true;
-    for (const file of files.filter((f) => isThreeMf(f) && f.status === 'present')) {
-      loadFileInfo(file).then(
+    for (const subject of subjects) {
+      subject.load().then(
         (loaded) => {
           if (current) {
-            setResponses((before) => new Map(before).set(file.id, loaded));
+            setResponses((before) => new Map(before).set(subject.key, loaded));
           }
         },
         () => {
@@ -132,10 +173,10 @@ export function ProjectInfo({
       current = false;
     };
     // Read again when the files change, or when the library changed (a file may have just been read).
-  }, [files, loadFileInfo, retryKey]);
+  }, [subjects, retryKey]);
 
-  const withContent = threeMf.filter((file) => {
-    const response = responses.get(file.id);
+  const withContent = subjects.filter((subject) => {
+    const response = responses.get(subject.key);
     return response !== undefined && hasContent(response);
   });
   if (withContent.length === 0) {
@@ -144,14 +185,13 @@ export function ProjectInfo({
   return (
     <>
       <h3>3MF information</h3>
-      {withContent.map((file) => (
-        <FileProjectInfo
-          key={file.id}
-          file={file}
-          response={responses.get(file.id) as FileInfoResponse}
+      {withContent.map((subject) => (
+        <SubjectInfo
+          key={subject.key}
+          subject={subject}
+          response={responses.get(subject.key) as FileInfoResponse}
           settings={settings}
-          pictureUrl={pictureUrl}
-          showName={withContent.length > 1}
+          showName={withContent.length > 1 || subject.nested}
         />
       ))}
     </>

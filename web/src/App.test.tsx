@@ -120,6 +120,8 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     partUrl: (_file, part) => `/parts/${part.id}`,
     getFileInfo: vi.fn().mockResolvedValue({ info: null, pictures: [] }),
     pictureUrl: (file, picture) => `/pictures/${file.id}/${picture.index}`,
+    getPartInfo: async () => ({ info: null, pictures: [] }),
+    partPictureUrl: (part, picture) => `/part-pictures/${part.id}/${picture.index}`,
     thumbnailUrl: (model) => `/thumbs/${model.hash}`,
     partThumbnailUrl: (part) => `/thumbs/${part.thumbnail}`,
     ...overrides,

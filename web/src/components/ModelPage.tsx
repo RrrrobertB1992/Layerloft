@@ -239,6 +239,8 @@ export function ModelPage({
   notesEditing,
   loadFileInfo,
   pictureUrl,
+  loadPartInfo,
+  partPictureUrl,
   retryKey = 0,
 }: {
   model: Model | undefined;
@@ -255,6 +257,10 @@ export function ModelPage({
   loadFileInfo?: ((file: ModelFile) => Promise<FileInfoResponse>) | undefined;
   /** Where one project picture of a 3MF is loaded from. Used with `loadFileInfo`. */
   pictureUrl?: ((file: ModelFile, picture: ProjectPicture) => string) | undefined;
+  /** Like `loadFileInfo`, for the 3MF files inside zips. */
+  loadPartInfo?: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined;
+  /** Where one project picture of a 3MF inside a zip is loaded from. Used with `loadPartInfo`. */
+  partPictureUrl?: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -276,6 +282,8 @@ export function ModelPage({
       notesEditing={notesEditing}
       loadFileInfo={loadFileInfo}
       pictureUrl={pictureUrl}
+      loadPartInfo={loadPartInfo}
+      partPictureUrl={partPictureUrl}
       retryKey={retryKey}
     />
   );
@@ -290,6 +298,8 @@ function ModelDetail({
   notesEditing,
   loadFileInfo,
   pictureUrl,
+  loadPartInfo,
+  partPictureUrl,
   retryKey,
 }: {
   model: Model;
@@ -300,6 +310,8 @@ function ModelDetail({
   notesEditing: NotesEditing | undefined;
   loadFileInfo: ((file: ModelFile) => Promise<FileInfoResponse>) | undefined;
   pictureUrl: ((file: ModelFile, picture: ProjectPicture) => string) | undefined;
+  loadPartInfo: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined;
+  partPictureUrl: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -402,6 +414,8 @@ function ModelDetail({
           files={model.files}
           loadFileInfo={loadFileInfo}
           pictureUrl={pictureUrl}
+          loadPartInfo={loadPartInfo}
+          partPictureUrl={partPictureUrl}
           retryKey={retryKey}
         />
       )}

@@ -1,5 +1,7 @@
 import {
   demoInfoPath,
+  demoPartInfoPath,
+  demoPartPicturePath,
   demoPartPath,
   demoPicturePath,
   type FileInfoResponse,
@@ -117,6 +119,17 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
       return (await response.json()) as FileInfoResponse;
     },
     pictureUrl: (file, picture) => demoPicturePath(file.id, picture),
+    getPartInfo: async (part) => {
+      if (!part.name.toLowerCase().endsWith('.3mf')) {
+        return { info: null, pictures: [] };
+      }
+      const response = await fetch(demoPartInfoPath(part.id));
+      if (!response.ok) {
+        return { info: null, pictures: [] };
+      }
+      return (await response.json()) as FileInfoResponse;
+    },
+    partPictureUrl: (part, picture) => demoPartPicturePath(part.id, picture),
     // The sample files are copied next to the page, and their paths are relative to it.
     fileUrl: (file) => file.path,
     // The pieces of the sample zips are unpacked into the demo when it is built.

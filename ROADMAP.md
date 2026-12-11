@@ -40,7 +40,7 @@ The rest can be done in any order.
 - [ ] New tables, added by the features that need them:
   - [x] tags and model-tag links
   - [x] notes
-  - [~] 3MF information and the list of project pictures (`file_info`, `file_pictures`)
+  - [~] 3MF information and the list of project pictures (`file_info`, `file_pictures`, and `part_info`, `part_pictures` for 3MF files inside zips)
   - [ ] collections
   - [ ] model sources (site, creator, link, license)
   - [ ] attached files
@@ -58,7 +58,7 @@ The rest can be done in any order.
   - [~] Standard 3MF information: title, designer, description, license, copyright, created and modified dates, the program that saved the file, and units. It is read after each scan, in the background, from the top of the file only, and kept in the database (`file_info`), so a page does not open the file again. A file that changed is read again, and one that could not be read is remembered. A description that was saved as HTML is shown as plain text, and its links and pictures are never loaded.
   - [~] Project pictures: the pictures a person stored inside the project, such as the ones added in OrcaSlicer or Bambu Studio (the `Auxiliaries/Model Pictures` folder). The previews a slicer draws itself, and the designer's profile picture, are left out. Only their names and sizes are kept in the database (`file_pictures`). A picture is unpacked the first time it is shown and kept outside the model folders, in `files/<first two letters of the file's hash>/<hash>/pictures/`, one folder for each file, so no folder holds thousands of entries. Settings has the number of pictures shown (5 by default) and the biggest picture size (4 MB by default). PNG, JPEG, and WebP only.
   - [~] Show it on the detail page, under "3MF information". It is a plain first layout, and it moves into the redesigned page (see area 6).
-  - [ ] Read the information of a 3MF inside a zip too. Today only 3MF files that are in a watched folder on their own are read.
+  - [~] Read the information of a 3MF inside a zip too. The first 50 3MF files of each zip are read after a scan, one at a time, in memory (a 3MF over 100 MB is skipped), and kept by piece in the database (`part_info`, `part_pictures`). Their pictures are kept in the folder of the zip (`files/<first two letters of the zip's hash>/<hash>/parts/<hash of the piece name>/pictures/`). They show under 3MF information with the name of the zip and the piece. The online demo shows them for the sample zips.
   - [ ] Slicer project data: plates, print settings, and filament colors (Bambu Studio and OrcaSlicer files), shown on the detail page. This is the next step after the standard information.
   - [ ] List the colors and materials of the model on the detail page. The viewer already shows them.
 - [ ] Model facts: dimensions, volume, estimated filament use (idea)
