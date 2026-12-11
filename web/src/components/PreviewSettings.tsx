@@ -30,8 +30,16 @@ export function PreviewSettings() {
         />
         Show 3D previews
       </label>
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={settings.autoLoad}
+          onChange={(event) => change({ ...settings, autoLoad: event.target.checked })}
+        />
+        Load 3D previews automatically
+      </label>
       <label className="field-inline">
-        Ask before loading files over
+        Warn before loading files over
         <input
           type="number"
           inputMode="numeric"
@@ -57,8 +65,10 @@ export function PreviewSettings() {
         </p>
       )}
       <p className="settings-help">
-        A large model can make the page slow, so files over this size ask before they load. These
-        settings are saved in this browser only.
+        A model's page shows its thumbnail, and the 3D view loads when you press the button, so
+        nothing is downloaded until you want it. That keeps mobile data safe. Turn on automatic
+        loading if you use Layerloft on your own network. Files over the size above always wait for
+        the button, with a warning. These settings are saved in this browser only.
       </p>
     </>
   );

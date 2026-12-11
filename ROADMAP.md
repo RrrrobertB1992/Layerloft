@@ -134,7 +134,7 @@ The rest can be done in any order.
 
 ## 8. 3D viewing
 
-- [~] In-browser viewer with three.js. On the model detail page, for STL, OBJ, and 3MF, also for the pieces inside a zip. Files over a size limit (25 MB by default) ask before loading, and the limit and an on/off switch are in Settings, saved in the browser.
+- [~] In-browser viewer with three.js. On the model detail page, for STL, OBJ, and 3MF, also for the pieces inside a zip. The page shows the model's thumbnail and a **Load 3D preview** button, and nothing is downloaded until the button is pressed, so a phone on mobile data never loads a model it didn't ask for. The button shows how much will be downloaded, and a file over a size limit (25 MB by default) gets a "This one is big" warning on it. Settings has an on/off switch, the limit, and "Load 3D previews automatically" (off by default, for people who use Layerloft on their own network; big files still wait for the button). All are saved in the browser.
   - [x] STL
   - [x] OBJ, with colors: the colors of its vertices, and the colors of its materials from the `.mtl` file that goes with it (next to it, or in the same zip). Pictures (textures) are not shown. Shown in the Colors button's on/off state like slicer 3MF files, and drawn in the thumbnails too. Checked with built test files only, not with a real colored OBJ yet.
   - [x] 3MF, with the colors and materials of the standard format. Not yet checked with slicer project files (Bambu Studio, OrcaSlicer), whose painted colors use their own extras.

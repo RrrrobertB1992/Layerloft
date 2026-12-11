@@ -16,6 +16,18 @@ describe('PreviewSettings', () => {
       (screen.getByRole('checkbox', { name: 'Show 3D previews' }) as HTMLInputElement).checked,
     ).toBe(true);
     expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('25');
+    expect(
+      (screen.getByRole('checkbox', { name: 'Load 3D previews automatically' }) as HTMLInputElement)
+        .checked,
+    ).toBe(false);
+  });
+
+  it('saves turning automatic loading on', () => {
+    render(<PreviewSettings />);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Load 3D previews automatically' }));
+
+    expect(loadPreviewSettings().autoLoad).toBe(true);
   });
 
   it('saves turning the preview off', () => {

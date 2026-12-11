@@ -804,6 +804,57 @@ input[type='text'] {
   color: var(--text-muted);
 }
 
+.preview-gate {
+  margin: 0 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.preview-gate-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: min(26rem, 60vh);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.preview-gate-stage svg {
+  width: 4rem;
+  height: 4rem;
+}
+
+.preview-gate-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.preview-gate-label {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.preview-gate-bar button {
+  flex: none;
+}
+
+.preview-gate-note {
+  margin: 0;
+  padding: 0 0.75rem 0.625rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 .viewer {
   margin: 0 0 1rem;
   border: 1px solid var(--border);

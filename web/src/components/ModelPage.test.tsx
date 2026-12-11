@@ -69,7 +69,16 @@ function show(files: ModelFile[]) {
   );
 }
 
+function previewSettings(settings: { enabled?: boolean; maxSizeMb?: number; autoLoad?: boolean }) {
+  window.localStorage.setItem(
+    'layerloft.previewSettings',
+    JSON.stringify({ enabled: true, maxSizeMb: 25, autoLoad: true, ...settings }),
+  );
+}
+
 beforeEach(() => {
+  // Most of these tests are about the viewer, so it loads by itself unless a test says otherwise.
+  previewSettings({});
   loadModelObject.mockResolvedValue({});
   createViewerScene.mockReturnValue(scene);
   buildPlate.mockReturnValue({ plate: true });
@@ -223,12 +232,111 @@ describe('the preview on the model page', () => {
   });
 });
 
+describe('the load button', () => {
+  const load = () => screen.queryByRole('button', { name: 'Load 3D preview' });
+
+  it('shows the thumbnail and the download size, and downloads nothing until it is pressed', async () => {
+    previewSettings({ autoLoad: false });
+    show([file(1, 'cone.stl', { size: 3 * MB })]);
+
+    expect(load()).toBeTruthy();
+    expect(screen.getByText('3.1 MB will be downloaded.')).toBeTruthy();
+    expect(document.querySelector('.preview-gate-stage img')?.getAttribute('src')).toBe(
+      '/api/thumbnails/h',
+    );
+    expect(screen.queryByText(/This one is big/)).toBeNull();
+    expect(loadModelObject).not.toHaveBeenCalled();
+    expect(createViewerScene).not.toHaveBeenCalled();
+
+    fireEvent.click(load() as HTMLElement);
+
+    expect(await screen.findByText('Viewing cone.stl')).toBeTruthy();
+    expect(loadModelObject).toHaveBeenCalledTimes(1);
+    expect(load()).toBeNull();
+  });
+
+  it('is there for a small file too', () => {
+    previewSettings({ autoLoad: false });
+    show([file(1, 'tiny.stl', { size: 10 })]);
+
+    expect(load()).toBeTruthy();
+    expect(loadModelObject).not.toHaveBeenCalled();
+  });
+
+  it('shows the thumbnail of the piece that is chosen', () => {
+    previewSettings({ autoLoad: false });
+    show([
+      zip([
+        [11, 'a.stl'],
+        [12, 'b.stl'],
+      ]),
+    ]);
+    expect(document.querySelector('.preview-gate-stage img')?.getAttribute('src')).toBe(
+      '/api/thumbnails/thumb11',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'b.stl' }));
+
+    expect(document.querySelector('.preview-gate-stage img')?.getAttribute('src')).toBe(
+      '/api/thumbnails/thumb12',
+    );
+    expect(loadModelObject).not.toHaveBeenCalled();
+  });
+
+  it('shows the cube when there is no thumbnail yet', () => {
+    previewSettings({ autoLoad: false });
+    show([file(1, 'cone.stl')]);
+
+    fireEvent.error(document.querySelector('.preview-gate-stage img') as HTMLElement);
+
+    expect(document.querySelector('.preview-gate-stage svg')).toBeTruthy();
+    expect(load()).toBeTruthy();
+  });
+
+  it('warns on a big file, and still loads it on request', async () => {
+    previewSettings({ autoLoad: false });
+    show([file(1, 'big.stl', { size: 30 * MB })]);
+
+    expect(screen.getByText('This one is big')).toBeTruthy();
+    expect(screen.getByText(/over your limit of 25 MB/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Change the limit' }).getAttribute('href')).toBe(
+      '#/settings',
+    );
+    fireEvent.click(load() as HTMLElement);
+
+    expect(await screen.findByText('Viewing big.stl')).toBeTruthy();
+  });
+
+  it('asks again when another file is chosen, and remembers the one that was loaded', async () => {
+    previewSettings({ autoLoad: false });
+    show([file(1, 'a.stl'), file(2, 'b.stl')]);
+    fireEvent.click(load() as HTMLElement);
+    await screen.findByText('Viewing a.stl');
+
+    fireEvent.click(screen.getByRole('button', { name: 'b.stl' }));
+
+    expect(load()).toBeTruthy();
+    expect(loadModelObject).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'a.stl' }));
+    expect(await screen.findByText('Viewing a.stl')).toBeTruthy();
+  });
+
+  it('is skipped by automatic loading, except for a big file', async () => {
+    previewSettings({ autoLoad: true });
+    show([file(1, 'a.stl'), file(2, 'big.stl', { size: 30 * MB })]);
+    expect(await screen.findByText('Viewing a.stl')).toBeTruthy();
+    expect(load()).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'big.stl' }));
+
+    expect(load()).toBeTruthy();
+    expect(screen.getByText('This one is big')).toBeTruthy();
+  });
+});
+
 describe('the preview settings', () => {
   it('turn the preview off', () => {
-    window.localStorage.setItem(
-      'layerloft.previewSettings',
-      JSON.stringify({ enabled: false, maxSizeMb: 25 }),
-    );
+    previewSettings({ enabled: false });
     show([file(1, 'cone.stl')]);
 
     expect(screen.getByText(/3D previews are turned off/)).toBeTruthy();
@@ -239,10 +347,10 @@ describe('the preview settings', () => {
   it('ask before loading a file over the limit, and load it on request', async () => {
     show([file(1, 'big.stl', { size: 30 * MB })]);
 
-    expect(screen.getByText(/over your preview limit of 25 MB/)).toBeTruthy();
+    expect(screen.getByText(/over your limit of 25 MB/)).toBeTruthy();
     expect(loadModelObject).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load 3D preview' }));
 
     expect(await screen.findByText('Viewing big.stl')).toBeTruthy();
     expect(loadModelObject).toHaveBeenCalledTimes(1);
@@ -252,14 +360,11 @@ describe('the preview settings', () => {
     show([file(1, 'edge.stl', { size: 25 * MB })]);
 
     expect(await screen.findByText('Viewing edge.stl')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'View anyway' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load 3D preview' })).toBeNull();
   });
 
   it('use the limit that was chosen', async () => {
-    window.localStorage.setItem(
-      'layerloft.previewSettings',
-      JSON.stringify({ enabled: true, maxSizeMb: 100 }),
-    );
+    previewSettings({ maxSizeMb: 100 });
     show([file(1, 'big.stl', { size: 30 * MB })]);
 
     expect(await screen.findByText('Viewing big.stl')).toBeTruthy();
@@ -267,12 +372,12 @@ describe('the preview settings', () => {
 
   it('keep asking for another large file', async () => {
     show([file(1, 'a.stl', { size: 30 * MB }), file(2, 'b.stl', { size: 40 * MB })]);
-    fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load 3D preview' }));
     await screen.findByText('Viewing a.stl');
 
     fireEvent.click(screen.getByRole('button', { name: 'b.stl' }));
 
-    expect(screen.getByText(/b.stl is .* over your preview limit/)).toBeTruthy();
+    expect(screen.getByText(/over your limit of 25 MB/)).toBeTruthy();
   });
 });
 
@@ -466,8 +571,8 @@ describe('the pieces of a zip', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'big.stl' }));
 
-    expect(screen.getByText(/big.stl is .* over your preview limit of 25 MB/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+    expect(screen.getByText(/over your limit of 25 MB/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load 3D preview' }));
     expect(await screen.findByText('Viewing big.stl')).toBeTruthy();
   });
 
@@ -479,12 +584,12 @@ describe('the pieces of a zip', () => {
       ]),
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'x/big.stl' }));
-    fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load 3D preview' }));
     await screen.findByText('Viewing x/big.stl');
 
     fireEvent.click(screen.getByRole('button', { name: 'y/big.stl' }));
 
-    expect(screen.getByText(/y\/big.stl is .* over your preview limit/)).toBeTruthy();
+    expect(screen.getByText(/over your limit of 25 MB/)).toBeTruthy();
   });
   describe('all the pieces together', () => {
     const pieces: [number, string, number?][] = [
@@ -576,11 +681,9 @@ describe('the pieces of a zip', () => {
       await screen.findByText('Viewing a.stl');
       fireEvent.click(screen.getByRole('button', { name: 'puzzle.zip' }));
 
-      expect(
-        screen.getByText(/all 2 pieces of puzzle.zip is .* over your preview limit/),
-      ).toBeTruthy();
+      expect(screen.getByText(/41.9 MB will be downloaded/)).toBeTruthy();
       expect(buildPlate).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole('button', { name: 'View anyway' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Load 3D preview' }));
       expect(await screen.findByText('Viewing all 2 pieces of puzzle.zip')).toBeTruthy();
     });
 
