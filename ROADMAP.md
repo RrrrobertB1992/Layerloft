@@ -59,6 +59,10 @@ The rest can be done in any order.
   - [ ] Show it on the detail page
 - [ ] Model facts: dimensions, volume, estimated filament use (idea)
 - [ ] Attached files per model: photos, instructions, sliced G-code (idea)
+- [ ] **More file types (owner).** Support for other kinds of files that people keep with their models, one at a time, each with a small sample.
+  - [ ] G-code (sliced files from a slicer). Listed in the library like other files, with what the slicer wrote at the top of the file shown on the detail page (print time, filament used, layer height). If the slicer saved a picture inside the file, it is used as the thumbnail, like the picture inside a 3MF. A G-code file has no model to draw, so it keeps the cube icon otherwise. A preview of the toolpath would be a later step.
+  - [ ] AMF (an older model format that 3MF replaced). Shown in the viewer and the thumbnails like the other model formats. Low priority, because few programs make it today.
+  - [ ] STEP (CAD files). Already listed in the library. Drawing it is the separate item in area 8, because it needs a large extra piece of software.
 - [ ] Duplicate finder: group files with the same hash (idea). Needs nothing new, the scanner already hashes every file.
 
 ## 4. Scanning
