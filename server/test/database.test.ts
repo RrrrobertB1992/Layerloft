@@ -24,6 +24,8 @@ describe('openDatabase', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as { name: string }[];
     expect(tables.map((table) => table.name)).toEqual([
+      'file_info',
+      'file_pictures',
       'folders',
       'model_files',
       'model_parts',

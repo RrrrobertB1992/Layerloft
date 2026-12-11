@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
 import { FolderPicker } from './FolderPicker';
 import type { SearchMode } from '../search';
+import { PictureSettings } from './PictureSettings';
 import { PreviewSettings } from './PreviewSettings';
 import { SearchSettings } from './SearchSettings';
 import { TagSettings } from './TagSettings';
@@ -259,6 +260,7 @@ export function SettingsPage({
       <SearchSettings mode={searchMode} onChange={onSearchModeChange} />
       <ThumbnailSettings />
       <PreviewSettings />
+      <PictureSettings />
     </section>
   );
 }

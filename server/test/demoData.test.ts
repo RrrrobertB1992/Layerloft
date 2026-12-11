@@ -1,4 +1,4 @@
-import type { SamplesResponse } from '@layerloft/shared';
+import type { FileInfoResponse, SamplesResponse } from '@layerloft/shared';
 import {
   existsSync,
   mkdirSync,
@@ -11,8 +11,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { demoPartMaterialsPath, demoPartPath } from '@layerloft/shared';
+import {
+  demoInfoPath,
+  demoPartMaterialsPath,
+  demoPartPath,
+  demoPicturePath,
+} from '@layerloft/shared';
 import { DEMO_DATA_FILE, exportDemoData } from '../src/library/demoData.js';
+import { encodePng } from '../src/thumbnails/png.js';
 import { boxStl } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
 
@@ -159,5 +165,32 @@ describe('demoPartPath', () => {
     expect(materials('top/b.obj')).toBe('newmtl b\nKd 0 0 1\n');
     expect(materials('none/c.obj')).toBeNull();
     expect(materials('plain/d.obj')).toBeNull();
+  });
+
+  it('writes what a sample 3MF says about itself, and its project pictures', async () => {
+    const picture = encodePng(16, 16, new Uint8Array(16 * 16 * 4).fill(200));
+    writeFileSync(
+      path.join(samples, 'orca.3mf'),
+      makeZip({
+        '3D/3dmodel.model':
+          '<model unit="millimeter"><metadata name="Title">Orca cone</metadata><resources/></model>',
+        'Auxiliaries/Model Pictures/front.png': picture,
+        'Metadata/plate_1.png': picture,
+      }),
+    );
+    await exportDemoData(samples, out);
+
+    const orca = readData().samples.find((sample) => sample.name === 'orca.3mf');
+    const fileId = orca?.files[0]?.id as number;
+    const response = JSON.parse(
+      readFileSync(path.join(out, demoInfoPath(fileId)), 'utf8'),
+    ) as FileInfoResponse;
+    expect(response.info?.title).toBe('Orca cone');
+    expect(response.pictures).toEqual([{ index: 0, name: 'front.png', size: picture.length }]);
+    const unpacked = readFileSync(path.join(out, demoPicturePath(fileId, response.pictures[0]!)));
+    expect(unpacked.equals(picture)).toBe(true);
+    // Nothing is written for files that are not 3MF.
+    const cone = readData().samples.find((sample) => sample.name === 'cone.stl');
+    expect(existsSync(path.join(out, demoInfoPath(cone?.files[0]?.id as number)))).toBe(false);
   });
 });

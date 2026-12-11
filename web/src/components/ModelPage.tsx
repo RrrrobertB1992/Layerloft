@@ -1,10 +1,18 @@
-import type { Model, ModelFile, ModelPart, Tag } from '@layerloft/shared';
+import type {
+  FileInfoResponse,
+  Model,
+  ModelFile,
+  ModelPart,
+  ProjectPicture,
+  Tag,
+} from '@layerloft/shared';
 import { loadPictureSize, loadPieceSize, PICTURE_REM, PIECE_REM } from '../thumbnailSizes';
 import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
 import { NotesEditor, type NotesEditing } from './NotesEditor';
+import { ProjectInfo } from './ProjectInfo';
 import { TagEditor } from './TagEditor';
 import { TagList } from './TagList';
 import { Thumbnail } from './Thumbnail';
@@ -229,6 +237,8 @@ export function ModelPage({
   partThumbnailUrl,
   tagEditing,
   notesEditing,
+  loadFileInfo,
+  pictureUrl,
   retryKey = 0,
 }: {
   model: Model | undefined;
@@ -241,6 +251,10 @@ export function ModelPage({
   tagEditing?: TagEditing | undefined;
   /** Set where notes can be changed, like `tagEditing`. */
   notesEditing?: NotesEditing | undefined;
+  /** Set to show what 3MF files say about themselves. Without it the section is left out. */
+  loadFileInfo?: ((file: ModelFile) => Promise<FileInfoResponse>) | undefined;
+  /** Where one project picture of a 3MF is loaded from. Used with `loadFileInfo`. */
+  pictureUrl?: ((file: ModelFile, picture: ProjectPicture) => string) | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -260,6 +274,8 @@ export function ModelPage({
       partThumbnailUrl={partThumbnailUrl}
       tagEditing={tagEditing}
       notesEditing={notesEditing}
+      loadFileInfo={loadFileInfo}
+      pictureUrl={pictureUrl}
       retryKey={retryKey}
     />
   );
@@ -272,6 +288,8 @@ function ModelDetail({
   partThumbnailUrl,
   tagEditing,
   notesEditing,
+  loadFileInfo,
+  pictureUrl,
   retryKey,
 }: {
   model: Model;
@@ -280,6 +298,8 @@ function ModelDetail({
   partThumbnailUrl: (part: ModelPart) => string;
   tagEditing: TagEditing | undefined;
   notesEditing: NotesEditing | undefined;
+  loadFileInfo: ((file: ModelFile) => Promise<FileInfoResponse>) | undefined;
+  pictureUrl: ((file: ModelFile, picture: ProjectPicture) => string) | undefined;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -375,6 +395,15 @@ function ModelDetail({
           <h3>Notes</h3>
           <NotesEditor key={model.id} modelId={model.id} notes={notesEditing} />
         </>
+      )}
+
+      {loadFileInfo !== undefined && pictureUrl !== undefined && (
+        <ProjectInfo
+          files={model.files}
+          loadFileInfo={loadFileInfo}
+          pictureUrl={pictureUrl}
+          retryKey={retryKey}
+        />
       )}
 
       <h3>Preview</h3>

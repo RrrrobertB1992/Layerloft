@@ -327,3 +327,4 @@ export function demoPartMaterialsPath(part: { id: number }): string {
 }
 
 export * from './plate.js';
+export * from './threeMfInfo.js';

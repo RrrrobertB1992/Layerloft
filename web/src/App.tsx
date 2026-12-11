@@ -426,6 +426,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           partUrl={api.partUrl}
           thumbnailUrl={api.thumbnailUrl}
           partThumbnailUrl={api.partThumbnailUrl}
+          loadFileInfo={api.getFileInfo}
+          pictureUrl={api.pictureUrl}
           retryKey={changeCount}
         />
       )}

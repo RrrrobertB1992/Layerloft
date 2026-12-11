@@ -40,6 +40,7 @@ The rest can be done in any order.
 - [ ] New tables, added by the features that need them:
   - [x] tags and model-tag links
   - [x] notes
+  - [~] 3MF information and the list of project pictures (`file_info`, `file_pictures`)
   - [ ] collections
   - [ ] model sources (site, creator, link, license)
   - [ ] attached files
@@ -53,10 +54,13 @@ The rest can be done in any order.
   - [~] Detail page lists every piece, with its own size and type. The files of a model are listed, and the model files inside a zip are indented under it.
   - [ ] Viewer shows the pieces, one at a time or together (see area 8).
   - [ ] Decision: should a folder of loose files ever count as one model? Today each file is its own model.
-- [ ] **Read project info inside a 3MF (owner).** Read the data inside a 3MF when it has it.
-  - [ ] Standard 3MF information: title, designer, license, units, colors
-  - [ ] Slicer project data: plates, print settings, filament colors (Bambu Studio and OrcaSlicer files)
-  - [ ] Show it on the detail page
+- [ ] **Read project info inside a 3MF (owner).** Read the data inside a 3MF when it has it. Layerloft only reads it and never changes the file.
+  - [~] Standard 3MF information: title, designer, description, license, copyright, created and modified dates, the program that saved the file, and units. It is read after each scan, in the background, from the top of the file only, and kept in the database (`file_info`), so a page does not open the file again. A file that changed is read again, and one that could not be read is remembered. A description that was saved as HTML is shown as plain text, and its links and pictures are never loaded.
+  - [~] Project pictures: the pictures a person stored inside the project, such as the ones added in OrcaSlicer or Bambu Studio (the `Auxiliaries/Model Pictures` folder). The previews a slicer draws itself, and the designer's profile picture, are left out. Only their names and sizes are kept in the database (`file_pictures`). A picture is unpacked the first time it is shown and kept outside the model folders, in `files/<first two letters of the file's hash>/<hash>/pictures/`, one folder for each file, so no folder holds thousands of entries. Settings has the number of pictures shown (5 by default) and the biggest picture size (4 MB by default). PNG, JPEG, and WebP only.
+  - [~] Show it on the detail page, under "3MF information". It is a plain first layout, and it moves into the redesigned page (see area 6).
+  - [ ] Read the information of a 3MF inside a zip too. Today only 3MF files that are in a watched folder on their own are read.
+  - [ ] Slicer project data: plates, print settings, and filament colors (Bambu Studio and OrcaSlicer files), shown on the detail page. This is the next step after the standard information.
+  - [ ] List the colors and materials of the model on the detail page. The viewer already shows them.
 - [ ] Model facts: dimensions, volume, estimated filament use (idea)
 - [ ] Attached files per model: photos, instructions, sliced G-code (idea)
 - [ ] **More file types (owner).** Support for other kinds of files that people keep with their models, one at a time, each with a small sample.
@@ -104,8 +108,8 @@ The rest can be done in any order.
 - [x] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch
 - [ ] Sort: name, date added, size, type, folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
-- [~] Model detail page. The basics: name, status, folder, dates, and the list of files. Opened from the name on a card or in the list. Editing the other fields comes later. Tags, notes, and the viewer are done.
-- [ ] Redo the model detail page (owner). The page is planned to be redesigned, and the new layout will most likely show the picture at the top at one fixed size. If it does, the "Picture on a model's page" choice in Settings is no longer needed and is removed then. The choice for the pictures next to the pieces of a zip stays unless the new design changes the file list too.
+- [~] Model detail page, a rough first design that is not finished and will be completely reworked later (see the next item). It shows the basics: name, status, folder, dates, and the list of files. It is opened from the name on a card or in the list. Tags, notes, the 3MF information, and the viewer are on it as simple pieces, and each of them moves into the new design. Editing the other fields comes later.
+- [ ] Redo the model detail page completely (owner). What is on the page today is only a placeholder. The whole page is planned to be redesigned: how the sections are laid out, where the picture, tags, notes, 3MF information, preview, and files go, and how the project pictures are shown. The new layout will most likely show the picture at the top at one fixed size. If it does, the "Picture on a model's page" choice in Settings is no longer needed and is removed then. The choice for the pictures next to the pieces of a zip stays unless the new design changes the file list too. Pieces added to the current page, such as the 3MF information, are built simply so they are easy to move.
 - [ ] Bulk select and bulk actions
 - [ ] Favorites (idea)
 - [ ] Print status: to print, printed, failed (idea)
@@ -146,7 +150,9 @@ The rest can be done in any order.
   - [ ] Setting for the biggest model that gets a thumbnail (owner). It is 50 MB for now and can't be changed.
   - [ ] Use an image inside a zip as the thumbnail (owner). The zip-reading step that pulls one entry out now exists (`openZipModelEntry`). The scanner still has to record which entries are images.
   - [x] Cache thumbnails outside the model folders (`thumbnails` in the data folder, named by file hash)
+  - [ ] Organize the thumbnail cache in folders (owner). Thumbnails are kept in one flat `thumbnails` folder today, so a big library puts thousands of files in one place. Move them into the same layout that project pictures use (`files/<first two letters of the file's hash>/<hash>/`), so everything about one file lives in one folder and no folder gets huge. Existing thumbnails would be moved or drawn again.
 - [x] Viewer for each piece of a multi-part model, the pieces inside a zip. Select one piece from the file list, or select the zip to see all its pieces together on a plate (up to 50 pieces). The server unpacks only the entry asked for, in memory (`GET /api/parts/:id/content`).
+- [ ] Rework the viewer to be more modern (owner). How the viewer works is planned to be redone, with a more modern look and behavior. The details are not decided yet. Decision: what the new viewer should do and look like, before it is built.
 - [ ] Measuring tool (idea)
 - [ ] Wireframe and overhang views (idea)
 - [ ] Check the model against your printer's bed size (idea)

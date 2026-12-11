@@ -88,4 +88,36 @@ describe('demo API', () => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ samples: [sample] }) });
     expect(await api.listSamples()).toEqual([{ ...sample, tags: [] }]);
   });
+
+  it('reads what a sample 3MF says about itself from the file written when the demo was built', async () => {
+    const response = { info: { title: 'Cone' }, pictures: [{ index: 0, name: 'a.png', size: 5 }] };
+    const fetchMock = stubFetch({ ok: true, json: () => Promise.resolve(response) });
+    const api = createDemoApi();
+
+    expect(await api.getFileInfo({ id: -4, name: 'cone.3MF' } as ModelFile)).toEqual(response);
+    expect(fetchMock).toHaveBeenCalledWith('info/4.json');
+  });
+
+  it('has no information for other files, or when the file is not there', async () => {
+    const fetchMock = stubFetch({ ok: false });
+    const api = createDemoApi();
+
+    expect(await api.getFileInfo({ id: -1, name: 'cone.stl' } as ModelFile)).toEqual({
+      info: null,
+      pictures: [],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await api.getFileInfo({ id: -2, name: 'cone.3mf' } as ModelFile)).toEqual({
+      info: null,
+      pictures: [],
+    });
+  });
+
+  it('loads a project picture from the pictures written when the demo was built', () => {
+    const api = createDemoApi();
+
+    expect(api.pictureUrl({ id: -4 } as ModelFile, { index: 1, name: 'front.JPG', size: 1 })).toBe(
+      'pictures/4/1.jpg',
+    );
+  });
 });

@@ -124,4 +124,38 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE models ADD COLUMN notes TEXT NOT NULL DEFAULT '';
   `,
+
+  // 7: what a 3MF says about itself, read from the file and kept here so pages
+  // do not have to open the file again. `file_hash` is the hash of the file
+  // that was read, so a changed file is read again. `ok` is 0 for a file that
+  // could not be read, so it is not tried again until the reader improves
+  // (`reader_version`). `file_pictures` lists the pictures stored in the
+  // project, by their name inside the 3MF. The pictures themselves are not
+  // stored here.
+  `
+  CREATE TABLE file_info (
+    file_id INTEGER PRIMARY KEY REFERENCES model_files (id) ON DELETE CASCADE,
+    file_hash TEXT NOT NULL,
+    reader_version INTEGER NOT NULL,
+    read_at TEXT NOT NULL,
+    ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    title TEXT NOT NULL DEFAULT '',
+    designer TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    license TEXT NOT NULL DEFAULT '',
+    copyright TEXT NOT NULL DEFAULT '',
+    creation_date TEXT NOT NULL DEFAULT '',
+    modification_date TEXT NOT NULL DEFAULT '',
+    application TEXT NOT NULL DEFAULT '',
+    unit TEXT NOT NULL DEFAULT ''
+  ) STRICT;
+
+  CREATE TABLE file_pictures (
+    file_id INTEGER NOT NULL REFERENCES model_files (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    PRIMARY KEY (file_id, position)
+  ) STRICT;
+  `,
 ];

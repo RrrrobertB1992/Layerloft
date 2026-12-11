@@ -1,6 +1,8 @@
 import {
   LIBRARY_CHANGED_EVENT,
   type BrowseResponse,
+  type FileInfoResponse,
+  type ProjectPicture,
   type Folder,
   type ModelFile,
   type ModelPart,
@@ -69,6 +71,10 @@ export interface LibraryApi {
   fileUrl(file: ModelFile): string;
   /** Where the bytes of one model file inside a zip can be loaded from. */
   partUrl(file: ModelFile, part: ModelPart): string;
+  /** What a 3MF says about itself and which pictures its project holds. Nothing for other files. */
+  getFileInfo(file: ModelFile): Promise<FileInfoResponse>;
+  /** Where one project picture of a 3MF can be loaded from. */
+  pictureUrl(file: ModelFile, picture: ProjectPicture): string;
   /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
   thumbnailUrl(model: Model): string;
   /** Where the thumbnail of a piece of a zip is. */
@@ -176,6 +182,12 @@ export const httpApi: LibraryApi = {
   },
   partUrl(_file, part) {
     return `/api/parts/${part.id}/content`;
+  },
+  async getFileInfo(file) {
+    return await request<FileInfoResponse>(`/api/files/${file.id}/info`);
+  },
+  pictureUrl(file, picture) {
+    return `/api/files/${file.id}/pictures/${picture.index}`;
   },
   thumbnailUrl(model) {
     return `/api/thumbnails/${model.hash}`;
