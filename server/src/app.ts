@@ -22,7 +22,7 @@ import {
   type UpdateFolderRequest,
 } from '@layerloft/shared';
 import fastifyStatic from '@fastify/static';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Db } from './db/database.js';
 import {
   addFolder,
@@ -39,6 +39,13 @@ import { listSamples } from './library/samples.js';
 import { scanLibrary } from './library/scanner.js';
 import { MAX_PART_BYTES, openZipModelEntry, ZipEntryError } from './library/zip.js';
 import { FolderWatchers } from './library/watcher.js';
+import {
+  loadMaterials,
+  readHeadOfFile,
+  readHeadOfZipEntry,
+  siblingReader,
+  zipReader,
+} from './thumbnails/materials.js';
 import {
   generateThumbnails,
   isThumbnailHash,
@@ -525,6 +532,30 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     },
   );
 
+  /** The zip and the name of the piece in it for a piece id, from the library or from the samples. */
+  async function locatePart(id: number): Promise<{ fileId: number; name: string } | undefined> {
+    let located: { fileId: number; name: string } | undefined;
+    if (id < 0) {
+      if (options.samplesDir !== undefined) {
+        samples ??= listSamples(options.samplesDir);
+        for (const model of await samples) {
+          for (const file of model.files) {
+            const part = file.parts.find((candidate) => candidate.id === id);
+            if (part !== undefined) {
+              located = { fileId: file.id, name: part.name };
+            }
+          }
+        }
+      }
+    } else {
+      const part = getPartRecord(db, id);
+      if (part !== null) {
+        located = { fileId: part.fileId, name: part.name };
+      }
+    }
+    return located;
+  }
+
   /**
    * One model file inside a zip, unpacked, for the viewer. The part is found by
    * its id, so the request never names a zip entry. Only that entry is
@@ -534,26 +565,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     '/api/parts/:id/content',
     contentParams,
     async (request, reply) => {
-      const { id } = request.params;
-      let located: { fileId: number; name: string } | undefined;
-      if (id < 0) {
-        if (options.samplesDir !== undefined) {
-          samples ??= listSamples(options.samplesDir);
-          for (const model of await samples) {
-            for (const file of model.files) {
-              const part = file.parts.find((candidate) => candidate.id === id);
-              if (part !== undefined) {
-                located = { fileId: file.id, name: part.name };
-              }
-            }
-          }
-        }
-      } else {
-        const part = getPartRecord(db, id);
-        if (part !== null) {
-          located = { fileId: part.fileId, name: part.name };
-        }
-      }
+      const located = await locatePart(request.params.id);
       if (located === undefined) {
         return reply.code(404).send({ error: 'that piece is not in the library' });
       }
@@ -581,6 +593,59 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           return reply.code(status).send({ error: error.message });
         }
         return reply.code(422).send({ error: 'the zip could not be read' });
+      }
+    },
+  );
+
+  function sendMaterials(reply: FastifyReply, text: string) {
+    if (text === '') {
+      return reply.code(404).send({ error: 'no materials' });
+    }
+    return reply.type('text/plain; charset=utf-8').send(text);
+  }
+
+  /**
+   * The material library (`.mtl`) of an OBJ, for the viewer, so it can show the
+   * colors of the model. It is found next to the OBJ, only by the file name
+   * the OBJ asks for, never by a path, and is only read. 404 if there is none.
+   */
+  app.get<{ Params: { id: number } }>(
+    '/api/files/:id/materials',
+    contentParams,
+    async (request, reply) => {
+      const filePath = await servableFilePath(request.params.id);
+      if (
+        filePath === undefined ||
+        path.extname(filePath).toLowerCase() !== '.obj' ||
+        (await regularFileSize(filePath)) === null
+      ) {
+        return reply.code(404).send({ error: 'no materials' });
+      }
+      const text = await loadMaterials(await readHeadOfFile(filePath), siblingReader(filePath));
+      return sendMaterials(reply, text);
+    },
+  );
+
+  /** The same for an OBJ inside a zip, found in the same zip. */
+  app.get<{ Params: { id: number } }>(
+    '/api/parts/:id/materials',
+    contentParams,
+    async (request, reply) => {
+      const located = await locatePart(request.params.id);
+      const zipPath = located === undefined ? undefined : await servableFilePath(located.fileId);
+      if (
+        located === undefined ||
+        zipPath === undefined ||
+        path.extname(located.name).toLowerCase() !== '.obj' ||
+        (await regularFileSize(zipPath)) === null
+      ) {
+        return reply.code(404).send({ error: 'no materials' });
+      }
+      try {
+        const head = await readHeadOfZipEntry(zipPath, located.name);
+        return sendMaterials(reply, await loadMaterials(head, zipReader(zipPath, located.name)));
+      } catch {
+        return reply.code(404).send({ error: 'no materials' });
       }
     },
   );

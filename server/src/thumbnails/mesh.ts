@@ -1,4 +1,10 @@
-import { DEFAULT_COLOR, MeshError, finishMesh, type Mesh } from '@layerloft/shared/threeMf';
+import {
+  DEFAULT_COLOR,
+  MeshError,
+  finishMesh,
+  parseObj as parseObjText,
+  type Mesh,
+} from '@layerloft/shared/threeMf';
 
 export { DEFAULT_COLOR, MeshError, type Mesh };
 
@@ -40,38 +46,7 @@ export function parseStl(data: Buffer): Mesh {
   });
 }
 
-/** OBJ: the vertices and faces only. Faces with more than three corners are split. */
-export function parseObj(data: Buffer): Mesh {
-  const vertices: number[] = [];
-  const positions: number[] = [];
-  for (const line of data.toString('utf8').split('\n')) {
-    if (line.startsWith('v ')) {
-      const [, x, y, z] = line.trim().split(/\s+/);
-      vertices.push(Number(x), Number(y), Number(z));
-    } else if (line.startsWith('f ')) {
-      const total = vertices.length / 3;
-      const corners = line
-        .trim()
-        .split(/\s+/)
-        .slice(1)
-        .map((word) => {
-          const index = Number.parseInt(word.split('/')[0] ?? '', 10);
-          return index < 0 ? total + index : index - 1;
-        });
-      for (let i = 1; i + 1 < corners.length; i++) {
-        for (const corner of [corners[0], corners[i], corners[i + 1]]) {
-          const base = (corner ?? -1) * 3;
-          positions.push(
-            vertices[base] ?? Number.NaN,
-            vertices[base + 1] ?? 0,
-            vertices[base + 2] ?? 0,
-          );
-        }
-      }
-    }
-  }
-  return finishMesh({
-    positions: Float32Array.from(positions),
-    colors: filled(positions.length / 9),
-  });
+/** OBJ, with the colors of its vertices and of its materials (`materials` is the text of the `.mtl` file). */
+export function parseObj(data: Buffer, materials = ''): Mesh {
+  return parseObjText(data.toString('utf8'), materials).mesh;
 }

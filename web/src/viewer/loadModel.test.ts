@@ -107,6 +107,69 @@ describe('loadModelObject', () => {
     expect(mesh?.geometry.getAttribute('normal')).toBeDefined();
   });
 
+  describe('colored OBJ', () => {
+    const FACE = 'v 0 0 0 1 0 0\nv 10 0 0 1 0 0\nv 0 10 0 1 0 0\nf 1 2 3\n';
+
+    function colorsOf(object: Object3D): number[] {
+      const [mesh] = meshes(object);
+      return [...((mesh?.geometry.getAttribute('color').array ?? []) as Float32Array)];
+    }
+
+    it('shows the colors of the vertices', async () => {
+      respond(FACE);
+      const object = await loadModelObject('/api/files/3/content', 'obj');
+      expect(object.userData.slicerColors).toBe(true);
+      expect(colorsOf(object)[0]).toBeGreaterThan(0.5);
+      expect(colorsOf(object)[1]).toBe(0);
+    });
+
+    it('asks for the materials of an OBJ that names a library', async () => {
+      const fetchMock = vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          url.endsWith('/materials')
+            ? 'newmtl blue\nKd 0 0 1\n'
+            : 'mtllib a.mtl\nv 0 0 0\nv 10 0 0\nv 0 10 0\nusemtl blue\nf 1 2 3\n',
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      const object = await loadModelObject('/api/files/3/content', 'obj');
+      expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+        '/api/files/3/content',
+        '/api/files/3/materials',
+      ]);
+      expect(colorsOf(object)[2]).toBeGreaterThan(0.5);
+      expect(colorsOf(object)[0]).toBe(0);
+    });
+
+    it('draws the plain OBJ when the library is missing', async () => {
+      const fetchMock = vi.fn(async (url: string) =>
+        url.endsWith('/materials')
+          ? { ok: false, status: 404, text: async () => '' }
+          : {
+              ok: true,
+              status: 200,
+              text: async () => 'mtllib a.mtl\nv 0 0 0\nv 10 0 0\nv 0 10 0\nusemtl blue\nf 1 2 3\n',
+            },
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const object = await loadModelObject('/api/files/3/content', 'obj');
+      expect(object.userData.slicerColors).toBeUndefined();
+      expect(meshes(object)[0]?.geometry.getAttribute('position').count).toBe(3);
+    });
+
+    it('does not ask for materials when there is no place to ask', async () => {
+      const fetchMock = vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        text: async () => `mtllib a.mtl\n${FACE}`,
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      await loadModelObject('/samples/a.obj', 'obj');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('loads a 3MF, and keeps the color it has', async () => {
     respond(threeMf(RED_TETRAHEDRON));
     const object = await loadModelObject('/cone.3mf', '3mf');

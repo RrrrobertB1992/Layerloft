@@ -4,6 +4,7 @@ import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import type { ViewableFormat } from './formats';
+import { parseObj } from '@layerloft/shared/threeMf';
 import { readSlicerMesh, slicerObject } from './slicerMesh';
 
 const NO_SHAPE = 'This file has no shape to show.';
@@ -38,6 +39,48 @@ function material(): MeshStandardMaterial {
 
 function hasPoints(geometry: BufferGeometry): boolean {
   return (geometry.getAttribute('position')?.count ?? 0) >= 3;
+}
+
+/** Where the material library of a model is, next to its content, or null for a file with no such place (the demo). */
+export function materialsUrl(contentUrl: string): string | null {
+  return contentUrl.endsWith('/content')
+    ? `${contentUrl.slice(0, -'/content'.length)}/materials`
+    : null;
+}
+
+const VERTEX_COLORS = /^v\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+/m;
+
+/**
+ * An OBJ with colors, in its vertices or in its materials, as something to
+ * draw. Null if it has none, so the plain reader can have it. The material
+ * library is only asked for if the OBJ names one, and a missing one means no
+ * colors from it, not an error.
+ */
+async function coloredObject(
+  text: string,
+  contentUrl: string,
+  signal?: AbortSignal,
+): Promise<Object3D | null> {
+  const names = /^mtllib\s/m.test(text);
+  if (!names && !VERTEX_COLORS.test(text)) {
+    return null;
+  }
+  let materials = '';
+  const url = materialsUrl(contentUrl);
+  if (names && url !== null) {
+    try {
+      const response = await fetch(url, signal === undefined ? undefined : { signal });
+      if (response.ok) {
+        materials = await response.text();
+      }
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+    }
+  }
+  const { mesh, colored } = parseObj(text, materials);
+  return colored && mesh.positions.length >= 9 ? slicerObject(mesh) : null;
 }
 
 /**
@@ -97,7 +140,12 @@ export async function loadModelObject(
       return group;
     }
 
-    const group = new OBJLoader().parse(await response.text());
+    const text = await response.text();
+    const colored = await coloredObject(text, url, signal);
+    if (colored !== null) {
+      return colored;
+    }
+    const group = new OBJLoader().parse(text);
     let triangles = 0;
     group.traverse((child) => {
       if (child instanceof Mesh) {

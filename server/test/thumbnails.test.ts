@@ -39,6 +39,39 @@ const isPng = (file: string) =>
     .subarray(0, 8)
     .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
+describe('generateThumbnails with colored OBJs', () => {
+  const body = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl red\nf 1 2 3\n';
+
+  it('draws an OBJ in the colors of the .mtl next to it', async () => {
+    const plain = target('plain.obj', Buffer.from(body));
+    const colored = target('colored.obj', Buffer.from(`mtllib paint.mtl\n${body}`));
+    writeFileSync(path.join(root, 'paint.mtl'), 'newmtl red\nKd 1 0 0\n');
+    await generateThumbnails(out, [plain, colored]);
+    expect(
+      readFileSync(thumbnailPath(out, plain.hash)).equals(
+        readFileSync(thumbnailPath(out, colored.hash)),
+      ),
+    ).toBe(false);
+  });
+
+  it('draws an OBJ in a zip in the colors of the .mtl in the same zip', async () => {
+    const withMtl = target(
+      'with.zip',
+      makeZip({ 'a.obj': `mtllib paint.mtl\n${body}`, 'paint.mtl': 'newmtl red\nKd 1 0 0\n' }),
+      [{ name: 'a.obj', size: 10 }],
+    );
+    const without = target('without.zip', makeZip({ 'a.obj': `mtllib paint.mtl\n${body}` }), [
+      { name: 'a.obj', size: 10 },
+    ]);
+    await generateThumbnails(out, [withMtl, without]);
+    expect(
+      readFileSync(thumbnailPath(out, pieceThumbnailHash(withMtl.hash, 'a.obj'))).equals(
+        readFileSync(thumbnailPath(out, pieceThumbnailHash(without.hash, 'a.obj'))),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('generateThumbnails', () => {
   it('draws a thumbnail named after the hash of the file', async () => {
     const stl = target('cone.stl', boxStl());

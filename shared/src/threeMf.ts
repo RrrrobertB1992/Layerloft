@@ -3,6 +3,7 @@ import { DEFAULT_COLOR, MeshError, finishMesh, type Mesh } from './mesh.js';
 import { decodePaint, type Vec3 } from './paintColor.js';
 
 export { DEFAULT_COLOR, MeshError, finishMesh, type Mesh };
+export { objMaterialLibraries, parseMaterials, parseObj } from './obj.js';
 export { decodePaint, type PaintedPiece, type Vec3 } from './paintColor.js';
 
 const MAX_DEPTH = 8;
