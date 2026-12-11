@@ -60,6 +60,7 @@ describe('ModelGrid thumbnails', () => {
     lastSeenAt: '2026-01-01T00:00:00.000Z',
     missingSince: null,
     files: [],
+    tags: [],
   });
 
   it('gives each card the thumbnail of its own model', () => {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
 import { FolderPicker } from './FolderPicker';
 import { PreviewSettings } from './PreviewSettings';
+import { TagSettings } from './TagSettings';
 import { ThumbnailSettings } from './ThumbnailSettings';
 
 function errorMessage(error: unknown): string {
@@ -228,6 +229,8 @@ export function SettingsPage({
           onCancel={() => setPicking(false)}
         />
       )}
+
+      <TagSettings api={api} changeCount={changeCount} onChanged={onLibraryChanged} />
 
       {hasSamples && (
         <>

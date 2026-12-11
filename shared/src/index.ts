@@ -141,6 +141,60 @@ export interface ModelFile {
   parts: ModelPart[];
 }
 
+/** A label that can be put on models. Tags are Layerloft's own data, never written to a model file. */
+export interface Tag {
+  id: number;
+  name: string;
+}
+
+/** The longest a tag name may be, in characters. */
+export const MAX_TAG_NAME_LENGTH = 40;
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Cleans up a tag name the way the server stores it: extra spaces are
+ * removed and runs of spaces become one. Returns null if nothing usable is left
+ * (empty, too long, or has control characters).
+ */
+export function cleanTagName(name: string): string | null {
+  const cleaned = name.replace(/\s+/g, ' ').trim();
+  if (cleaned === '' || cleaned.length > MAX_TAG_NAME_LENGTH || CONTROL_CHARACTERS.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+/** A tag with how many models have it. */
+export interface TagSummary extends Tag {
+  modelCount: number;
+}
+
+/** Response body of `GET /api/tags`: every tag, sorted by name. */
+export interface TagsResponse {
+  tags: TagSummary[];
+}
+
+/** Request body of `POST /api/tags` and `PATCH /api/tags/:id`. */
+export interface TagNameRequest {
+  name: string;
+}
+
+/** Response body of `DELETE /api/tags/:id`. */
+export interface RemoveTagResponse {
+  /** Models that had the tag. They are not changed otherwise. */
+  modelCount: number;
+}
+
+/**
+ * Response body of the calls that change the tags of one model: the tags that
+ * model has now, sorted by name.
+ */
+export interface ModelTagsResponse {
+  tags: Tag[];
+}
+
 export interface Model {
   id: number;
   /** Path of the model's first file. Same as `files[0].path`. */
@@ -164,6 +218,8 @@ export interface Model {
    * model has exactly one file.
    */
   files: ModelFile[];
+  /** The tags on this model, sorted by name. Samples have none and can't be tagged. */
+  tags: Tag[];
 }
 
 export interface ModelsResponse {

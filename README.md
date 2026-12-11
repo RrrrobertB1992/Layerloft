@@ -108,6 +108,8 @@ How big the thumbnails are is your choice, per browser. A slider above the libra
 
 The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio saved in the colors of its filaments, painted areas included, like its thumbnail. Modifiers, negative parts, and support blockers, which only change how the model is printed, are left out. A **Colors** button above the preview turns the colors off (plain color) and on again, and is remembered in your browser. An OBJ with colors is shown the same way: in the colors of its vertices (`v x y z r g b`), or of the materials in the `.mtl` file it names (`mtllib`, `usemtl`, `Kd`), which Layerloft looks for next to the OBJ, or in the same zip, and only reads. Pictures (textures) are not shown. Any other file looks as before. Thumbnails of OBJ files made before this change stay gray: delete the `thumbnails` folder to draw them again.
 
+**Tags** are labels you put on models, then use to filter the library. Add or remove them on a model's page, and make, rename, or delete them in **Settings**. In the library, select one or more tags above the models to see only the models that have every selected tag. A tag name is 1 to 40 characters, and "Cosplay" and "cosplay" are the same tag. Tags are kept in Layerloft's own database, never in your model files, and they stay on a model that goes missing and comes back. Deleting a tag takes it off its models and changes no file. The sample models can't be tagged, and the online demo has no tags.
+
 - **Watched folders** are scanned for model files (`.stl`, `.3mf`, `.obj`, `.step`, `.stp` by default) and for zip files. Symbolic links are skipped.
 - **Zip files** that contain model files are one model each. Layerloft reads only the zip's index to list the model files inside (in `parts`), and never extracts or changes the zip. The zip is hashed as a whole, so the same model file in two different zips gives two separate models. Folders, other file types, nested zips, and the extra `__MACOSX` files that macOS adds to zips are ignored. A zip with no model files is not a model, and a zip that cannot be read (for example one that is still downloading) is reported by the scan and tried again next time. Folders that were added before zip support were updated to include `.zip`.
 - **Auto-scan** uses the file system's own change notices. Network drives (SMB, NFS, a NAS share) often send none, so for those turn Auto-scan off and use **Scan now**. If a folder can't be watched, Settings says why. When the server starts, folders with Auto-scan on are scanned once to catch up.
@@ -118,21 +120,29 @@ The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio sav
 
 ## API (early, will change)
 
-| Endpoint                         | What it does                                                                                                                                 |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/health`                | Is the server running                                                                                                                        |
-| `GET /api/folders`               | List the watched folders, with model counts                                                                                                  |
-| `POST /api/folders`              | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                           |
-| `DELETE /api/folders/:id`        | Stop watching a folder and remove its models from the library                                                                                |
-| `PATCH /api/folders/:id`         | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                             |
-| `GET /api/browse?path=/abs/path` | List the sub-folders of a folder on the server (home by default)                                                                             |
-| `GET /api/events`                | Server-sent events: `library-changed` when the library changes                                                                               |
-| `POST /api/scan`                 | Scan the watched folders and return a summary of what changed                                                                                |
-| `GET /api/files/:id/content`     | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids)            |
-| `GET /api/thumbnails/:hash`      | The thumbnail (PNG) of a model, named by the hash of its file, or of a piece of a zip (`thumbnail` of the piece). 404 if there isn't one yet |
-| `GET /api/parts/:id/content`     | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most             |
-| `GET /api/models?status=missing` | List models, their files and zip parts, optionally only `present` or `missing`                                                               |
-| `GET /api/samples`               | List the sample models that ship with Layerloft                                                                                              |
+| Endpoint                             | What it does                                                                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/health`                    | Is the server running                                                                                                                            |
+| `GET /api/folders`                   | List the watched folders, with model counts                                                                                                      |
+| `POST /api/folders`                  | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                               |
+| `DELETE /api/folders/:id`            | Stop watching a folder and remove its models from the library                                                                                    |
+| `PATCH /api/folders/:id`             | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                                 |
+| `GET /api/browse?path=/abs/path`     | List the sub-folders of a folder on the server (home by default)                                                                                 |
+| `GET /api/events`                    | Server-sent events: `library-changed` when the library changes                                                                                   |
+| `POST /api/scan`                     | Scan the watched folders and return a summary of what changed                                                                                    |
+| `GET /api/files/:id/content`         | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids)                |
+| `GET /api/thumbnails/:hash`          | The thumbnail (PNG) of a model, named by the hash of its file, or of a piece of a zip (`thumbnail` of the piece). 404 if there isn't one yet     |
+| `GET /api/parts/:id/content`         | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most                 |
+| `GET /api/files/:id/materials`       | The material library (`.mtl`) of an OBJ, found next to it by the name the OBJ asks for, so the preview can show its colors. 404 if there is none |
+| `GET /api/parts/:id/materials`       | The same for an OBJ inside a zip, found in the same zip                                                                                          |
+| `GET /api/tags`                      | List the tags, with how many models have each                                                                                                    |
+| `POST /api/tags`                     | Make a tag: `{ "name": "Cosplay" }`. 409 if the name is taken                                                                                    |
+| `PATCH /api/tags/:id`                | Rename a tag: `{ "name": "Costumes" }`                                                                                                           |
+| `DELETE /api/tags/:id`               | Delete a tag and take it off its models                                                                                                          |
+| `POST /api/models/:id/tags`          | Put a tag on a model, making it if it is new: `{ "name": "Cosplay" }`. Returns the model's tags                                                  |
+| `DELETE /api/models/:id/tags/:tagId` | Take a tag off a model. Returns the model's tags                                                                                                 |
+| `GET /api/models?status=missing`     | List models, their files and zip parts, optionally only `present` or `missing`                                                                   |
+| `GET /api/samples`                   | List the sample models that ship with Layerloft                                                                                                  |
 
 The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 

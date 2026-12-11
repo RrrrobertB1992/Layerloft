@@ -4,6 +4,7 @@ import { DEFAULT_GRID_SIZE, GRID_COLUMNS, type SizeId } from '../thumbnailSizes'
 import { fileTypeLabel, folderName, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
+import { TagList } from './TagList';
 import { Thumbnail } from './Thumbnail';
 
 export function ModelGrid({
@@ -51,6 +52,7 @@ export function ModelGrid({
                   {folderName(model.path)}
                 </p>
               )}
+              <TagList tags={model.tags} />
             </div>
           </li>
         );

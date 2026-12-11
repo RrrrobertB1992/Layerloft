@@ -47,6 +47,7 @@ function model(files: ModelFile[]): Model {
     lastSeenAt: '2026-01-02T00:00:00.000Z',
     missingSince: null,
     files,
+    tags: [],
   };
 }
 
