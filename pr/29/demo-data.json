@@ -1,0 +1,153 @@
+{
+  "samples": [
+    {
+      "id": -1,
+      "path": "samples/traffic-cone-orca.3mf",
+      "name": "traffic-cone-orca.3mf",
+      "size": 117655,
+      "mtimeMs": 1796949372864.7642,
+      "hash": "7ab86ae818983f3abeecc8469462f1005f1658223de3faed7bc1a7e664f8edd5",
+      "status": "present",
+      "source": "sample",
+      "firstSeenAt": "2026-12-11T00:36:12.865Z",
+      "lastSeenAt": "2026-12-11T00:36:12.865Z",
+      "missingSince": null,
+      "files": [
+        {
+          "id": -1,
+          "path": "samples/traffic-cone-orca.3mf",
+          "name": "traffic-cone-orca.3mf",
+          "size": 117655,
+          "mtimeMs": 1796949372864.7642,
+          "hash": "7ab86ae818983f3abeecc8469462f1005f1658223de3faed7bc1a7e664f8edd5",
+          "status": "present",
+          "missingSince": null,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": -2,
+      "path": "samples/traffic-cone-parts.zip",
+      "name": "traffic-cone-parts.zip",
+      "size": 78510,
+      "mtimeMs": 1796949372864.7642,
+      "hash": "7bc0f0a8a00e8a726924485bcb3a8132827524338a08edd902ea8e321e83895d",
+      "status": "present",
+      "source": "sample",
+      "firstSeenAt": "2026-12-11T00:36:12.865Z",
+      "lastSeenAt": "2026-12-11T00:36:12.865Z",
+      "missingSince": null,
+      "files": [
+        {
+          "id": -2,
+          "path": "samples/traffic-cone-parts.zip",
+          "name": "traffic-cone-parts.zip",
+          "size": 78510,
+          "mtimeMs": 1796949372864.7642,
+          "hash": "7bc0f0a8a00e8a726924485bcb3a8132827524338a08edd902ea8e321e83895d",
+          "status": "present",
+          "missingSince": null,
+          "parts": [
+            {
+              "id": -20000,
+              "name": "traffic_cone_BASE.3mf",
+              "size": 24672,
+              "thumbnail": "4b0982b17d86ef1862aad0bb0982993ead6fc6ff6960f119d8baded3470f158b"
+            },
+            {
+              "id": -20001,
+              "name": "traffic_cone_CONE.3mf",
+              "size": 32962,
+              "thumbnail": "ea0e700864285bc66ad251b799e66b5c3bf30b21efcfa1ba104c62c7f578d9e4"
+            },
+            {
+              "id": -20002,
+              "name": "traffic_cone_STRIPES.3mf",
+              "size": 21417,
+              "thumbnail": "6b458e85dc28651fc8cbff1fcdfd71b7deb8b31d23c07d2093e5f1e68ef8490d"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": -3,
+      "path": "samples/traffic-cone.3mf",
+      "name": "traffic-cone.3mf",
+      "size": 75684,
+      "mtimeMs": 1796949372864.7642,
+      "hash": "d9258510fe34251b058da8ebd8e8b856ca6b806f473f96b7d376009cf6db7bba",
+      "status": "present",
+      "source": "sample",
+      "firstSeenAt": "2026-12-11T00:36:12.865Z",
+      "lastSeenAt": "2026-12-11T00:36:12.865Z",
+      "missingSince": null,
+      "files": [
+        {
+          "id": -3,
+          "path": "samples/traffic-cone.3mf",
+          "name": "traffic-cone.3mf",
+          "size": 75684,
+          "mtimeMs": 1796949372864.7642,
+          "hash": "d9258510fe34251b058da8ebd8e8b856ca6b806f473f96b7d376009cf6db7bba",
+          "status": "present",
+          "missingSince": null,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": -4,
+      "path": "samples/traffic-cone.obj",
+      "name": "traffic-cone.obj",
+      "size": 145501,
+      "mtimeMs": 1796949372864.9634,
+      "hash": "4313e007ade3543994ad5acd3806f2616e3c8c271cca3c012cd28692a440688d",
+      "status": "present",
+      "source": "sample",
+      "firstSeenAt": "2026-12-11T00:36:12.865Z",
+      "lastSeenAt": "2026-12-11T00:36:12.865Z",
+      "missingSince": null,
+      "files": [
+        {
+          "id": -4,
+          "path": "samples/traffic-cone.obj",
+          "name": "traffic-cone.obj",
+          "size": 145501,
+          "mtimeMs": 1796949372864.9634,
+          "hash": "4313e007ade3543994ad5acd3806f2616e3c8c271cca3c012cd28692a440688d",
+          "status": "present",
+          "missingSince": null,
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": -5,
+      "path": "samples/traffic-cone.stl",
+      "name": "traffic-cone.stl",
+      "size": 284484,
+      "mtimeMs": 1796949372865.9634,
+      "hash": "e3e4a36a388b140905171d8703552f68e4edf60968cc404ddc33f8fe9af76283",
+      "status": "present",
+      "source": "sample",
+      "firstSeenAt": "2026-12-11T00:36:12.866Z",
+      "lastSeenAt": "2026-12-11T00:36:12.866Z",
+      "missingSince": null,
+      "files": [
+        {
+          "id": -5,
+          "path": "samples/traffic-cone.stl",
+          "name": "traffic-cone.stl",
+          "size": 284484,
+          "mtimeMs": 1796949372865.9634,
+          "hash": "e3e4a36a388b140905171d8703552f68e4edf60968cc404ddc33f8fe9af76283",
+          "status": "present",
+          "missingSince": null,
+          "parts": []
+        }
+      ]
+    }
+  ]
+}
