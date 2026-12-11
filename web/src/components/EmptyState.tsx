@@ -1,4 +1,4 @@
-export type EmptyKind = 'library' | 'no-missing' | 'no-present' | 'no-tag-match';
+export type EmptyKind = 'library' | 'no-missing' | 'no-present' | 'no-tag-match' | 'no-untagged';
 
 export function EmptyState({ kind }: { kind: EmptyKind }) {
   if (kind === 'library') {
@@ -18,6 +18,15 @@ export function EmptyState({ kind }: { kind: EmptyKind }) {
       <div className="empty">
         <h2>Nothing is missing</h2>
         <p>Every model in your library was found the last time Layerloft looked.</p>
+      </div>
+    );
+  }
+
+  if (kind === 'no-untagged') {
+    return (
+      <div className="empty">
+        <h2>Every model has a tag</h2>
+        <p>There are no models without a tag.</p>
       </div>
     );
   }

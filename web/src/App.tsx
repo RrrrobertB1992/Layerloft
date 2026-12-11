@@ -85,6 +85,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [samples, setSamples] = useState<Model[]>([]);
   const [tagList, setTagList] = useState<TagSummary[]>([]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [untaggedOnly, setUntaggedOnly] = useState(false);
   const [showSamples, setShowSamples] = useState(readStoredShowSamples);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -196,9 +197,13 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const activeTags = selectedTags.filter((id) => tagList.some((tag) => tag.id === id));
   const byStatus =
     all === null ? [] : filter === 'all' ? all : all.filter((m) => m.status === filter);
-  // A model must have every selected tag.
-  const visible =
-    activeTags.length === 0
+  // Samples can't be tagged, so they are never counted as untagged.
+  const isUntagged = (model: Model) => model.source !== 'sample' && model.tags.length === 0;
+  const untaggedCount = models?.filter(isUntagged).length ?? 0;
+  // With a tag selected, a model must have every selected tag. Untagged is its own choice.
+  const visible = untaggedOnly
+    ? byStatus.filter(isUntagged)
+    : activeTags.length === 0
       ? byStatus
       : byStatus.filter((model) => activeTags.every((id) => model.tags.some((t) => t.id === id)));
   const usedTags = tagList.filter((tag) => tag.modelCount > 0 || activeTags.includes(tag.id));
@@ -208,14 +213,17 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
     emptyKind =
       all.length === 0
         ? 'library'
-        : activeTags.length > 0
-          ? 'no-tag-match'
-          : filter === 'missing'
-            ? 'no-missing'
-            : 'no-present';
+        : untaggedOnly
+          ? 'no-untagged'
+          : activeTags.length > 0
+            ? 'no-tag-match'
+            : filter === 'missing'
+              ? 'no-missing'
+              : 'no-present';
   }
 
   function toggleTag(id: number) {
+    setUntaggedOnly(false);
     setSelectedTags((current) =>
       current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
     );
@@ -375,12 +383,21 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
             )}
           </div>
 
-          {usedTags.length > 0 && (
+          {(usedTags.length > 0 || untaggedOnly) && (
             <TagFilter
               tags={usedTags}
-              selected={activeTags}
+              selected={untaggedOnly ? [] : activeTags}
+              untaggedCount={untaggedCount}
+              untaggedSelected={untaggedOnly}
               onToggle={toggleTag}
-              onClear={() => setSelectedTags([])}
+              onToggleUntagged={() => {
+                setSelectedTags([]);
+                setUntaggedOnly((current) => !current);
+              }}
+              onClear={() => {
+                setSelectedTags([]);
+                setUntaggedOnly(false);
+              }}
             />
           )}
 

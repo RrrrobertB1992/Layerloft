@@ -153,7 +153,7 @@ The rest can be done in any order.
 
 ## 9. Organizing and finding
 
-- [x] Tags: create, rename, delete, add to models, remove from models. Add and remove them on a model's page, manage them in Settings, and filter the library by tags above the models (a model must have every selected tag). Names are 1 to 40 characters and not case sensitive. Samples can't be tagged, and the demo has no tags. Tags are not sortable or colored yet.
+- [x] Tags: create, rename, delete, add to models, remove from models. Add and remove them on a model's page, manage them in Settings, and filter the library by tags above the models (a model must have every selected tag). An **Untagged** choice comes first in the filter and shows the models that have no tag yet. Names are 1 to 40 characters and not case sensitive. Samples can't be tagged, and the demo has no tags. Tags are not sortable or colored yet.
 - [ ] Notes per model
 - [ ] Search by name, tag, creator, and notes
 - [ ] Collections (idea)

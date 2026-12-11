@@ -169,6 +169,103 @@ describe('tag filter in the library', () => {
     expect(screen.queryByText('No models have all of these tags')).toBeNull();
   });
 
+  it('has Untagged first, with how many models have no tag', async () => {
+    render(<App api={fakeApi()} />);
+    await screen.findByText('cone.stl');
+    const filter = screen.getByRole('group', { name: 'Filter by tag' });
+    const buttons = within(filter).getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Untagged 1',
+      'Calibration 2',
+      'Cosplay 1',
+    ]);
+  });
+
+  it('shows only the models with no tag when Untagged is selected', async () => {
+    render(<App api={fakeApi()} />);
+    await screen.findByText('cone.stl');
+    fireEvent.click(screen.getByRole('button', { name: 'Untagged 1' }));
+    expect(names()).toEqual(['plain.stl']);
+    expect(screen.getByRole('button', { name: 'Untagged 1' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tags' }));
+    expect(names()).toEqual(['cone.stl', 'cube.stl', 'plain.stl']);
+  });
+
+  it('switches between Untagged and the tags, never combining them', async () => {
+    render(<App api={fakeApi()} />);
+    await screen.findByText('cone.stl');
+    fireEvent.click(screen.getByRole('button', { name: 'Calibration 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cosplay 1' }));
+    expect(names()).toEqual(['cone.stl']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Untagged 1' }));
+    expect(names()).toEqual(['plain.stl']);
+    expect(screen.getByRole('button', { name: 'Calibration 2' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cosplay 1' }));
+    expect(names()).toEqual(['cone.stl']);
+    expect(screen.getByRole('button', { name: 'Untagged 1' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
+
+  it('does not count samples as untagged, and does not show them as untagged', async () => {
+    localStorage.setItem('layerloft.showSamples', 'true');
+    const sample = model(-1, 'sample.stl', [], { source: 'sample' });
+    render(<App api={fakeApi({ listSamples: vi.fn().mockResolvedValue([sample]) })} />);
+    await screen.findByText('sample.stl');
+    fireEvent.click(screen.getByRole('button', { name: 'Untagged 1' }));
+    expect(names()).toEqual(['plain.stl']);
+  });
+
+  it('keeps the filter bar while Untagged is on, even if the last tag is deleted', async () => {
+    let changed: () => void = () => undefined;
+    const listModels = vi
+      .fn()
+      .mockResolvedValueOnce([both, plain])
+      .mockResolvedValue([{ ...both, tags: [] }, plain]);
+    const listTags = vi.fn().mockResolvedValueOnce(tagSummaries).mockResolvedValue([]);
+    render(
+      <App
+        api={fakeApi({
+          listModels,
+          listTags,
+          subscribe: (onChange) => {
+            changed = onChange;
+            return () => undefined;
+          },
+        })}
+      />,
+    );
+    await screen.findByText('cone.stl');
+    fireEvent.click(screen.getByRole('button', { name: /^Untagged/ }));
+    await act(async () => changed());
+    await waitFor(() => expect(names()).toEqual(['cone.stl', 'plain.stl']));
+    // It can still be switched off.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tags' }));
+    expect(screen.queryByRole('button', { name: 'Clear tags' })).toBeNull();
+  });
+
+  it('says so when every model has a tag', async () => {
+    render(
+      <App
+        api={fakeApi({
+          listModels: vi.fn().mockResolvedValue([both, onlyCalibration]),
+        })}
+      />,
+    );
+    await screen.findByText('cone.stl');
+    fireEvent.click(screen.getByRole('button', { name: 'Untagged 0' }));
+    expect(screen.getByText('Every model has a tag')).toBeTruthy();
+    // The filter stays, so it can be switched off again.
+    expect(screen.getByRole('button', { name: 'Clear tags' })).toBeTruthy();
+  });
+
   it('combines with the Present and Missing tabs', async () => {
     const missing = model(5, 'gone.stl', [calibration], { status: 'missing' });
     render(
