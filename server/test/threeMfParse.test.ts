@@ -157,4 +157,58 @@ describe('reading the lists of vertices and triangles', () => {
       (count + 1) % 11,
     ]);
   });
+
+  it('reads numbers with an exponent, and with many digits, the way `Number` does', () => {
+    const mesh = parse(
+      modelXml(
+        resources(
+          object(
+            '<mesh><vertices><vertex x="1.5e-05" y="-2E+2" z="0.1234567890123456789"/><vertex x="1" y="2" z="3"/><vertex x="1234567890123456789" y="0" z="0"/></vertices>' +
+              '<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh>',
+          ),
+        ),
+      ),
+    );
+    expect([...mesh.positions]).toEqual(
+      ['1.5e-05', '-200', '0.1234567890123456789', '1', '2', '3', '1234567890123456789', '0', '0']
+        .map(Number)
+        .map(Math.fround),
+    );
+  });
+
+  it('gives the same mesh for the usual way of writing a list and for the same list written another way', () => {
+    const count = 300;
+    const usualVertices = Array.from(
+      { length: count },
+      (_, i) => `<vertex x="${i * 0.25}" y="${-i}" z="${(i % 9) / 8}"/>`,
+    );
+    const usualTriangles = Array.from(
+      { length: count - 2 },
+      (_, i) =>
+        `<triangle v1="${i}" v2="${i + 1}" v3="${i + 2}"${i % 3 === 0 ? ' paint_color="4"' : ''}/>`,
+    );
+    const build = (vertices: string[], triangles: string[], settings = '') =>
+      parse(
+        modelXml(
+          resources(
+            object(
+              `<mesh><vertices>${vertices.join('\n')}</vertices><triangles>${triangles.join('\n')}</triangles></mesh>`,
+            ),
+          ) + settings,
+        ),
+      );
+    const usual = build(usualVertices, usualTriangles);
+    // The same, with a space before the end of each element: not the usual form.
+    const other = build(
+      usualVertices.map((v) => v.replace('/>', ' />')),
+      usualTriangles.map((t) => t.replace('/>', ' />')),
+    );
+    expect(usual.positions.length).toBe((count - 2) * 9);
+    expect(
+      Buffer.from(other.positions.buffer, other.positions.byteOffset, other.positions.byteLength),
+    ).toEqual(
+      Buffer.from(usual.positions.buffer, usual.positions.byteOffset, usual.positions.byteLength),
+    );
+    expect([...other.colors]).toEqual([...usual.colors]);
+  });
 });

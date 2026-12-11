@@ -4,9 +4,14 @@ import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import type { ViewableFormat } from './formats';
-import { objMaterialLibraries, parseObj } from '@layerloft/shared/threeMf';
+import {
+  objMaterialLibraries,
+  parseObj,
+  type Mesh as TriangleMesh,
+} from '@layerloft/shared/threeMf';
 import { breathe } from './breathe';
-import { readSlicerMesh, slicerObject } from './slicerMesh';
+import { readSlicerMeshOffThread } from './readSlicerMeshOffThread';
+import { slicerObject } from './slicerMesh';
 
 const NO_SHAPE = 'This file has no shape to show.';
 const TOO_BIG = 'This file is too big to preview. It expands to more than';
@@ -131,10 +136,13 @@ export async function loadModelObject(
       checkUnpackedSize(data);
       await breathe();
       // A file from OrcaSlicer or Bambu Studio has its colors in its own settings.
-      let mesh: ReturnType<typeof readSlicerMesh> = null;
+      let mesh: TriangleMesh | null = null;
       try {
-        mesh = readSlicerMesh(data);
-      } catch {
+        mesh = await readSlicerMeshOffThread(data, signal);
+      } catch (error) {
+        if (signal?.aborted) {
+          throw error;
+        }
         // Not readable that way. The standard loader below tries it, and says if it can't.
       }
       if (mesh !== null) {

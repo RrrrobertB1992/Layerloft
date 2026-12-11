@@ -1,50 +1,57 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
-  Float32BufferAttribute,
   Mesh,
   MeshStandardMaterial,
   SRGBColorSpace,
   type Object3D,
 } from 'three';
-import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
-import {
-  hasSlicerColors,
-  needed3mfFile,
-  parse3mfFiles,
-  SLICER_MODEL_SETTINGS,
-  SLICER_PROJECT_SETTINGS,
-  type Mesh as TriangleMesh,
-} from '@layerloft/shared/threeMf';
+import type { Mesh as TriangleMesh } from '@layerloft/shared/threeMf';
+
+export { readSlicerMesh } from './readSlicerMesh';
 
 const PLAIN_COLOR = 0xb8c4d6;
 
 const slicerFlag = 'slicerColors';
 
-const toMap = (files: Record<string, Uint8Array>): Map<string, Uint8Array> =>
-  new Map(Object.entries(files));
-
 /**
- * The shape and colors of a 3MF that OrcaSlicer or Bambu Studio saved: the
- * colors of its filaments, painted areas included, and without the modifiers
- * and other shapes that only change how it is printed. Null for any other
- * 3MF. Reads the two small settings files first, so a plain 3MF is not
- * unpacked twice. Throws if the file is a slicer file but can't be read.
+ * The normal of every triangle, for each of its three corners, the way
+ * three.js works them out for a geometry with no index (`computeVertexNormals`),
+ * but in one plain loop, which is much faster for a model with a million
+ * triangles.
  */
-export function readSlicerMesh(data: ArrayBuffer): TriangleMesh | null {
-  const bytes = new Uint8Array(data);
-  const settings = toMap(
-    unzipSync(bytes, {
-      filter: (file) =>
-        file.name === SLICER_MODEL_SETTINGS || file.name === SLICER_PROJECT_SETTINGS,
-    }),
-  );
-  if (
-    !hasSlicerColors(settings.get(SLICER_MODEL_SETTINGS), settings.get(SLICER_PROJECT_SETTINGS))
-  ) {
-    return null;
+function flatNormals(positions: Float32Array): Float32Array {
+  const normals = new Float32Array(positions.length);
+  for (let at = 0; at + 8 < positions.length; at += 9) {
+    const ax = positions[at] as number;
+    const ay = positions[at + 1] as number;
+    const az = positions[at + 2] as number;
+    const bx = positions[at + 3] as number;
+    const by = positions[at + 4] as number;
+    const bz = positions[at + 5] as number;
+    const cx = positions[at + 6] as number;
+    const cy = positions[at + 7] as number;
+    const cz = positions[at + 8] as number;
+    // (C - B) x (A - B), as three.js does, kept as 32-bit numbers before it is made 1 long.
+    const dx = cx - bx;
+    const dy = cy - by;
+    const dz = cz - bz;
+    const ex = ax - bx;
+    const ey = ay - by;
+    const ez = az - bz;
+    const nx = Math.fround(dy * ez - dz * ey);
+    const ny = Math.fround(dz * ex - dx * ez);
+    const nz = Math.fround(dx * ey - dy * ex);
+    const length = Math.hypot(nx, ny, nz);
+    const scale = length === 0 ? 1 : 1 / length;
+    for (let corner = 0; corner < 9; corner += 3) {
+      normals[at + corner] = nx * scale;
+      normals[at + corner + 1] = ny * scale;
+      normals[at + corner + 2] = nz * scale;
+    }
   }
-  return parse3mfFiles(toMap(unzipSync(bytes, { filter: (file) => needed3mfFile(file.name) })));
+  return normals;
 }
 
 /**
@@ -68,15 +75,17 @@ export function slicerObject(mesh: TriangleMesh): Mesh {
       value = [scratch.r, scratch.g, scratch.b];
       linear.set(key, value);
     }
-    for (let corner = 0; corner < 3; corner++) {
-      colors.set(value, t * 9 + corner * 3);
-    }
+    const [lr, lg, lb] = value;
+    const at = t * 9;
+    colors[at] = colors[at + 3] = colors[at + 6] = lr;
+    colors[at + 1] = colors[at + 4] = colors[at + 7] = lg;
+    colors[at + 2] = colors[at + 5] = colors[at + 8] = lb;
   }
   const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(mesh.positions, 3));
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('position', new BufferAttribute(mesh.positions, 3));
+  geometry.setAttribute('color', new BufferAttribute(colors, 3));
   // Not indexed, so each triangle is flat, as in the thumbnails.
-  geometry.computeVertexNormals();
+  geometry.setAttribute('normal', new BufferAttribute(flatNormals(mesh.positions), 3));
   const object = new Mesh(
     geometry,
     new MeshStandardMaterial({
