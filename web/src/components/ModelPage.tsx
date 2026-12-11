@@ -4,6 +4,7 @@ import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
+import { NotesEditor, type NotesEditing } from './NotesEditor';
 import { TagEditor } from './TagEditor';
 import { TagList } from './TagList';
 import { Thumbnail } from './Thumbnail';
@@ -227,6 +228,7 @@ export function ModelPage({
   thumbnailUrl,
   partThumbnailUrl,
   tagEditing,
+  notesEditing,
   retryKey = 0,
 }: {
   model: Model | undefined;
@@ -237,6 +239,8 @@ export function ModelPage({
   partThumbnailUrl: (part: ModelPart) => string;
   /** Set where tags can be changed (not for samples and not in the demo). Otherwise they are only shown. */
   tagEditing?: TagEditing | undefined;
+  /** Set where notes can be changed, like `tagEditing`. */
+  notesEditing?: NotesEditing | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -255,6 +259,7 @@ export function ModelPage({
       thumbnailUrl={thumbnailUrl(model)}
       partThumbnailUrl={partThumbnailUrl}
       tagEditing={tagEditing}
+      notesEditing={notesEditing}
       retryKey={retryKey}
     />
   );
@@ -266,6 +271,7 @@ function ModelDetail({
   thumbnailUrl,
   partThumbnailUrl,
   tagEditing,
+  notesEditing,
   retryKey,
 }: {
   model: Model;
@@ -273,6 +279,7 @@ function ModelDetail({
   thumbnailUrl: string;
   partThumbnailUrl: (part: ModelPart) => string;
   tagEditing: TagEditing | undefined;
+  notesEditing: NotesEditing | undefined;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -361,6 +368,13 @@ function ModelDetail({
             <TagList tags={model.tags} />
           </>
         )
+      )}
+
+      {notesEditing !== undefined && (
+        <>
+          <h3>Notes</h3>
+          <NotesEditor key={model.id} modelId={model.id} notes={notesEditing} />
+        </>
       )}
 
       <h3>Preview</h3>

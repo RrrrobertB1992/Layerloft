@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { DEFAULT_GRID_SIZE, GRID_COLUMNS, type SizeId } from '../thumbnailSizes';
 import { fileTypeLabel, folderName, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
+import { NoteIcon } from './NoteIcon';
 import { SampleBadge } from './SampleBadge';
 import { TagList } from './TagList';
 import { Thumbnail } from './Thumbnail';
@@ -39,6 +40,7 @@ export function ModelGrid({
                 <a className="card-link" href={`#/model/${model.id}`}>
                   {model.name}
                 </a>
+                {model.hasNotes && <NoteIcon />}
               </p>
               <p className={missing === null ? 'card-meta' : 'card-meta card-meta-missing'}>
                 {missing ?? formatBytes(model.size)}

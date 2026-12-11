@@ -81,6 +81,7 @@ export async function listSamples(dir: string): Promise<Model[]> {
         lastSeenAt: modified,
         missingSince: null,
         tags: [],
+        hasNotes: false,
         files: [
           {
             id: -(index + 1),

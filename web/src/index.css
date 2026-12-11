@@ -978,3 +978,58 @@ button.file-link[aria-pressed='true'] {
 .tag-add input {
   min-width: 12rem;
 }
+
+/* Notes */
+.notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.notes-empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.notes-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 42rem;
+  font: inherit;
+}
+
+.notes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.notes-confirm {
+  color: var(--error-text);
+  font-size: 0.9rem;
+}
+
+.note-text {
+  max-width: 42rem;
+}
+
+.note-text p,
+.note-text ul,
+.note-text ol {
+  margin: 0 0 0.6rem;
+}
+
+.note-text ul,
+.note-text ol {
+  padding-left: 1.4rem;
+}
+
+.note-icon {
+  flex: none;
+  margin-left: 0.35rem;
+  vertical-align: -2px;
+  color: var(--text-muted);
+}

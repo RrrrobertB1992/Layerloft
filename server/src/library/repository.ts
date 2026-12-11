@@ -30,6 +30,7 @@ interface ModelRow {
   source: ModelSource;
   first_seen_at: string;
   last_seen_at: string;
+  notes: string;
   missing_since: string | null;
 }
 
@@ -124,6 +125,7 @@ function toModel(row: ModelRow, files: ModelFile[], tags: Tag[]): Model | null {
     missingSince: row.missing_since,
     files,
     tags,
+    hasNotes: row.notes !== '',
   };
 }
 

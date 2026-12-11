@@ -7,6 +7,7 @@ import {
   APP_NAME,
   DEFAULT_FOLDER_EXTENSIONS,
   LIBRARY_CHANGED_EVENT,
+  MAX_NOTES_LENGTH,
   MAX_TAG_NAME_LENGTH,
   type AddFolderRequest,
   type BrowseResponse,
@@ -16,12 +17,14 @@ import {
   type Model,
   type ModelStatus,
   type ModelTagsResponse,
+  type NotesResponse,
   type ModelsResponse,
   type RemoveFolderResponse,
   type RemoveTagResponse,
   type SamplesResponse,
   type ScanResponse,
   type ScanSummary,
+  type SetNotesRequest,
   type TagNameRequest,
   type TagsResponse,
   type UpdateFolderRequest,
@@ -40,6 +43,7 @@ import {
   removeFolder,
   setFolderAutoScan,
 } from './library/repository.js';
+import { getNotes, setNotes, type NotesError } from './library/notes.js';
 import { listSamples } from './library/samples.js';
 import {
   addTagToModel,
@@ -558,6 +562,52 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       }
       notifyChanged();
       return { tags: result };
+    },
+  );
+
+  const notesBody = {
+    type: 'object',
+    required: ['notes'],
+    additionalProperties: false,
+    // Longer than the limit is refused by cleanNotes, with a clearer message.
+    properties: { notes: { type: 'string', maxLength: MAX_NOTES_LENGTH * 4 } },
+  };
+
+  function notesFailure(reply: FastifyReply, error: NotesError) {
+    if (error === 'invalid') {
+      return reply.code(400).send({
+        error: `a note is at most ${MAX_NOTES_LENGTH} characters, with no control characters`,
+      });
+    }
+    return reply.code(404).send({ error: 'there is no such model in the library' });
+  }
+
+  /** The note of a model in the library, for its page. Samples have none. */
+  app.get<{ Params: { id: number } }>(
+    '/api/models/:id/notes',
+    { schema: { params: { type: 'object', required: ['id'], properties: { id: idParam } } } },
+    async (request, reply): Promise<NotesResponse | void> => {
+      const result = getNotes(db, request.params.id);
+      return result === 'missing' ? notesFailure(reply, result) : { notes: result };
+    },
+  );
+
+  /** Saves the note of a model, replacing the old one. An empty note removes it. */
+  app.put<{ Params: { id: number }; Body: SetNotesRequest }>(
+    '/api/models/:id/notes',
+    {
+      schema: {
+        params: { type: 'object', required: ['id'], properties: { id: idParam } },
+        body: notesBody,
+      },
+    },
+    async (request, reply): Promise<NotesResponse | void> => {
+      const result = setNotes(db, request.params.id, request.body.notes);
+      if (result === 'invalid' || result === 'missing') {
+        return notesFailure(reply, result);
+      }
+      notifyChanged();
+      return { notes: result };
     },
   );
 

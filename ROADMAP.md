@@ -39,7 +39,7 @@ The rest can be done in any order.
 - [ ] Export and import of tags, notes, and other organizing data as a plain file, so nothing is locked in (idea)
 - [ ] New tables, added by the features that need them:
   - [x] tags and model-tag links
-  - [ ] notes
+  - [x] notes
   - [ ] collections
   - [ ] model sources (site, creator, link, license)
   - [ ] attached files
@@ -104,7 +104,7 @@ The rest can be done in any order.
 - [x] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch
 - [ ] Sort: name, date added, size, type, folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
-- [~] Model detail page. The basics: name, status, folder, dates, and the list of files. Opened from the name on a card or in the list. Notes and editing come later. Tags and the viewer are done.
+- [~] Model detail page. The basics: name, status, folder, dates, and the list of files. Opened from the name on a card or in the list. Editing the other fields comes later. Tags, notes, and the viewer are done.
 - [ ] Redo the model detail page (owner). The page is planned to be redesigned, and the new layout will most likely show the picture at the top at one fixed size. If it does, the "Picture on a model's page" choice in Settings is no longer needed and is removed then. The choice for the pictures next to the pieces of a zip stays unless the new design changes the file list too.
 - [ ] Bulk select and bulk actions
 - [ ] Favorites (idea)
@@ -154,7 +154,7 @@ The rest can be done in any order.
 ## 9. Organizing and finding
 
 - [x] Tags: create, rename, delete, add to models, remove from models. Add and remove them on a model's page, manage them in Settings, and filter the library by tags above the models (a model must have every selected tag). An **Untagged** choice comes first in the filter and shows the models that have no tag yet. Names are 1 to 40 characters and not case sensitive. Samples can't be tagged, and the demo has no tags. Tags are not sortable or colored yet.
-- [ ] Notes per model
+- [x] Notes per model: your own reminders about a model, such as print settings or what to change next time. Add or edit them on a model's page and press **Save notes** (up to 5,000 characters). Simple formatting works (bold, italic, bullet and numbered lists, line breaks), but links, pictures, and HTML stay plain text. Cards and the list show a small note icon, never the text. Samples can't have notes, and the demo has none. Notes are separate from a description, which may come from a model site later.
 - [ ] Search by name, tag, creator, and notes
 - [ ] Collections (idea)
 - [ ] Smart collections: saved searches such as "untagged" or "added this week" (idea)

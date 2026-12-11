@@ -17,6 +17,7 @@ function model(overrides: Partial<Model> & Pick<Model, 'id' | 'name'>): Model {
     lastSeenAt: '2026-12-08T10:00:00.000Z',
     missingSince: null,
     tags: [],
+    hasNotes: false,
     ...overrides,
   };
   return {
@@ -105,6 +106,8 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     removeFolder: vi.fn().mockResolvedValue({ removedModels: 142 }),
     browse: vi.fn().mockResolvedValue(home),
     setFolderAutoScan: vi.fn().mockResolvedValue(folderSummary()),
+    getNotes: vi.fn().mockResolvedValue(''),
+    setNotes: vi.fn(),
     listTags: vi.fn().mockResolvedValue([]),
     createTag: vi.fn(),
     renameTag: vi.fn(),

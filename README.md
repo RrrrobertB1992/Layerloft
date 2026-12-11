@@ -115,6 +115,7 @@ The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio sav
 - **Auto-scan** uses the file system's own change notices. Network drives (SMB, NFS, a NAS share) often send none, so for those turn Auto-scan off and use **Scan now**. If a folder can't be watched, Settings says why. When the server starts, folders with Auto-scan on are scanned once to catch up.
 - A model has one or more files. For now every scanned file is its own model with one file, and the API lists each model's files in `files`. A model is `missing` if any of its files is missing.
 - Each file is identified by a SHA-256 hash of its content. Files whose size and modification time did not change are not read again on later scans.
+  **Notes** are your own reminders about a model, such as print settings or what to change next time. Open a model's page, press **Add notes** (or **Edit notes**), and press **Save notes**. A note is up to 5,000 characters. You can use `**bold**`, `*italic*`, lines starting with `- ` for bullets, and `1. ` for numbered lists. Links, pictures, and HTML are shown as plain text, never as links. Unsaved changes are kept if you leave the page and come back, and the browser warns you before closing the tab. In the library, a model with a note shows a small note icon next to its name (cards and list), but never the note itself. Notes are kept in Layerloft's own database, never in your model files, and stay on a model that goes missing and comes back. The sample models can't have notes, and the online demo has none.
 - **Moved files** are recognized by their hash, so a model keeps its identity (and later its tags and notes) when you reorganize your folders.
 - **Missing files** are kept and marked `missing`, not deleted. If the same file shows up again, even at another path in a watched folder, the model is restored.
 
@@ -141,6 +142,8 @@ The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio sav
 | `DELETE /api/tags/:id`               | Delete a tag and take it off its models                                                                                                          |
 | `POST /api/models/:id/tags`          | Put a tag on a model, making it if it is new: `{ "name": "Cosplay" }`. Returns the model's tags                                                  |
 | `DELETE /api/models/:id/tags/:tagId` | Take a tag off a model. Returns the model's tags                                                                                                 |
+| `GET /api/models/:id/notes`          | The note of a model: `{ "notes": "..." }`. Empty if none. 404 for samples                                                                        |
+| `PUT /api/models/:id/notes`          | Save the note: `{ "notes": "..." }`. Up to 5,000 characters; empty removes it. 400 if too long                                                   |
 | `GET /api/models?status=missing`     | List models, their files and zip parts, optionally only `present` or `missing`                                                                   |
 | `GET /api/samples`                   | List the sample models that ship with Layerloft                                                                                                  |
 

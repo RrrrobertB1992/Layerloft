@@ -61,6 +61,7 @@ describe('ModelGrid thumbnails', () => {
     missingSince: null,
     files: [],
     tags: [],
+    hasNotes: false,
   });
 
   it('gives each card the thumbnail of its own model', () => {

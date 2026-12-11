@@ -166,6 +166,36 @@ export function cleanTagName(name: string): string | null {
   return cleaned;
 }
 
+/** The longest a note may be, in characters. */
+export const MAX_NOTES_LENGTH = 5000;
+
+// eslint-disable-next-line no-control-regex
+const NOTE_CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+/**
+ * Cleans up a note the way the server stores it: line endings become `\n`
+ * and blank space at the start and end is removed. An empty result means no
+ * note. Returns null if the note is too long or has control characters
+ * (line breaks and tabs are fine).
+ */
+export function cleanNotes(text: string): string | null {
+  const cleaned = text.replace(/\r\n?/g, '\n').trim();
+  if (cleaned.length > MAX_NOTES_LENGTH || NOTE_CONTROL_CHARACTERS.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+/** Response body of `GET` and `PUT /api/models/:id/notes`. An empty string means no note. */
+export interface NotesResponse {
+  notes: string;
+}
+
+/** Request body of `PUT /api/models/:id/notes`. An empty string removes the note. */
+export interface SetNotesRequest {
+  notes: string;
+}
+
 /** A tag with how many models have it. */
 export interface TagSummary extends Tag {
   modelCount: number;
@@ -220,6 +250,8 @@ export interface Model {
   files: ModelFile[];
   /** The tags on this model, sorted by name. Samples have none and can't be tagged. */
   tags: Tag[];
+  /** True if the model has a note. The note itself is loaded on the model's page. Samples have none. */
+  hasNotes: boolean;
 }
 
 export interface ModelsResponse {
