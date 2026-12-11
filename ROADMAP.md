@@ -101,6 +101,7 @@ The rest can be done in any order.
 - [ ] Sort: name, date added, size, type, folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
 - [~] Model detail page. The basics: name, status, folder, dates, and the list of files. Opened from the name on a card or in the list. Tags, notes, editing, and the viewer come later.
+- [ ] Redo the model detail page (owner). The page is planned to be redesigned, and the new layout will most likely show the picture at the top at one fixed size. If it does, the "Picture on a model's page" choice in Settings is no longer needed and is removed then. The choice for the pictures next to the pieces of a zip stays unless the new design changes the file list too.
 - [ ] Bulk select and bulk actions
 - [ ] Favorites (idea)
 - [ ] Print status: to print, printed, failed (idea)
