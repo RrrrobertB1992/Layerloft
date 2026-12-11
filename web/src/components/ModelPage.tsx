@@ -1,9 +1,11 @@
-import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
+import type { Model, ModelFile, ModelPart, Tag } from '@layerloft/shared';
 import { loadPictureSize, loadPieceSize, PICTURE_REM, PIECE_REM } from '../thumbnailSizes';
 import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
+import { TagEditor } from './TagEditor';
+import { TagList } from './TagList';
 import { Thumbnail } from './Thumbnail';
 import { viewableFormat } from '../viewer/formats';
 import type { ViewerSource } from './ModelViewer';
@@ -33,6 +35,14 @@ interface PreviewItem {
   /** What has to be loaded for this, added up. */
   size: number;
   sources: ViewerSource[];
+}
+
+/** What the model page needs to let the person change a model's tags. */
+export interface TagEditing {
+  /** Every tag that exists, offered while typing. */
+  known: Tag[];
+  onAdd: (name: string) => Promise<void>;
+  onRemove: (tag: Tag) => Promise<void>;
 }
 
 type Urls = {
@@ -216,6 +226,7 @@ export function ModelPage({
   partUrl,
   thumbnailUrl,
   partThumbnailUrl,
+  tagEditing,
   retryKey = 0,
 }: {
   model: Model | undefined;
@@ -224,6 +235,8 @@ export function ModelPage({
   thumbnailUrl: (model: Model) => string;
   /** Where the thumbnail of a piece of a zip is. */
   partThumbnailUrl: (part: ModelPart) => string;
+  /** Set where tags can be changed (not for samples and not in the demo). Otherwise they are only shown. */
+  tagEditing?: TagEditing | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -241,6 +254,7 @@ export function ModelPage({
       urls={{ fileUrl, partUrl }}
       thumbnailUrl={thumbnailUrl(model)}
       partThumbnailUrl={partThumbnailUrl}
+      tagEditing={tagEditing}
       retryKey={retryKey}
     />
   );
@@ -251,12 +265,14 @@ function ModelDetail({
   urls,
   thumbnailUrl,
   partThumbnailUrl,
+  tagEditing,
   retryKey,
 }: {
   model: Model;
   urls: Urls;
   thumbnailUrl: string;
   partThumbnailUrl: (part: ModelPart) => string;
+  tagEditing: TagEditing | undefined;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -326,6 +342,25 @@ function ModelDetail({
             <dd>{formatShortDate(model.lastSeenAt)}</dd>
           </div>
         </dl>
+      )}
+
+      {tagEditing !== undefined ? (
+        <>
+          <h3>Tags</h3>
+          <TagEditor
+            tags={model.tags}
+            known={tagEditing.known}
+            onAdd={tagEditing.onAdd}
+            onRemove={tagEditing.onRemove}
+          />
+        </>
+      ) : (
+        model.tags.length > 0 && (
+          <>
+            <h3>Tags</h3>
+            <TagList tags={model.tags} />
+          </>
+        )
       )}
 
       <h3>Preview</h3>

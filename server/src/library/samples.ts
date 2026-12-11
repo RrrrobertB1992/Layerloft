@@ -80,6 +80,7 @@ export async function listSamples(dir: string): Promise<Model[]> {
         firstSeenAt: modified,
         lastSeenAt: modified,
         missingSince: null,
+        tags: [],
         files: [
           {
             id: -(index + 1),

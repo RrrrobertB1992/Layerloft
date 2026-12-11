@@ -27,7 +27,9 @@ describe('openDatabase', () => {
       'folders',
       'model_files',
       'model_parts',
+      'model_tags',
       'models',
+      'tags',
     ]);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
 

@@ -1,12 +1,19 @@
-import { APP_NAME, type Model, type ScanSummary } from '@layerloft/shared';
+import {
+  APP_NAME,
+  type Model,
+  type ScanSummary,
+  type Tag,
+  type TagSummary,
+} from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from './api';
 import { DemoSettings } from './components/DemoNotes';
 import { EmptyState, type EmptyKind } from './components/EmptyState';
 import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
-import { ModelPage } from './components/ModelPage';
+import { ModelPage, type TagEditing } from './components/ModelPage';
 import { ModelTable } from './components/ModelTable';
+import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
 import { loadGridSize, saveGridSize, type SizeId } from './thumbnailSizes';
@@ -76,6 +83,9 @@ function errorMessage(error: unknown): string {
 export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [samples, setSamples] = useState<Model[]>([]);
+  const [tagList, setTagList] = useState<TagSummary[]>([]);
+  const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [untaggedOnly, setUntaggedOnly] = useState(false);
   const [showSamples, setShowSamples] = useState(readStoredShowSamples);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -96,12 +106,14 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const refresh = useCallback(async () => {
     try {
       // The samples are a bonus. If they can't be loaded, the library still works.
-      const [list, sampleList] = await Promise.all([
+      const [list, sampleList, tags] = await Promise.all([
         api.listModels(),
         api.listSamples().catch((): Model[] => []),
+        api.listTags().catch((): TagSummary[] => []),
       ]);
       setModels(list);
       setSamples(sampleList);
+      setTagList(tags);
       setLoadError(null);
     } catch (error) {
       setLoadError(errorMessage(error));
@@ -110,11 +122,16 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.listModels(), api.listSamples().catch((): Model[] => [])]).then(
-      ([list, sampleList]) => {
+    Promise.all([
+      api.listModels(),
+      api.listSamples().catch((): Model[] => []),
+      api.listTags().catch((): TagSummary[] => []),
+    ]).then(
+      ([list, sampleList, tags]) => {
         if (!cancelled) {
           setModels(list);
           setSamples(sampleList);
+          setTagList(tags);
           setLoadError(null);
         }
       },
@@ -176,12 +193,57 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
 
   const presentCount = all?.filter((model) => model.status === 'present').length ?? 0;
   const missingCount = all?.filter((model) => model.status === 'missing').length ?? 0;
-  const visible =
+  // Tags that were deleted drop out of the filter by themselves.
+  const activeTags = selectedTags.filter((id) => tagList.some((tag) => tag.id === id));
+  const byStatus =
     all === null ? [] : filter === 'all' ? all : all.filter((m) => m.status === filter);
+  // Samples can't be tagged, so they are never counted as untagged.
+  const isUntagged = (model: Model) => model.source !== 'sample' && model.tags.length === 0;
+  const untaggedCount = models?.filter(isUntagged).length ?? 0;
+  // With a tag selected, a model must have every selected tag. Untagged is its own choice.
+  const visible = untaggedOnly
+    ? byStatus.filter(isUntagged)
+    : activeTags.length === 0
+      ? byStatus
+      : byStatus.filter((model) => activeTags.every((id) => model.tags.some((t) => t.id === id)));
+  const usedTags = tagList.filter((tag) => tag.modelCount > 0 || activeTags.includes(tag.id));
 
   let emptyKind: EmptyKind | null = null;
   if (all !== null && visible.length === 0) {
-    emptyKind = all.length === 0 ? 'library' : filter === 'missing' ? 'no-missing' : 'no-present';
+    emptyKind =
+      all.length === 0
+        ? 'library'
+        : untaggedOnly
+          ? 'no-untagged'
+          : activeTags.length > 0
+            ? 'no-tag-match'
+            : filter === 'missing'
+              ? 'no-missing'
+              : 'no-present';
+  }
+
+  function toggleTag(id: number) {
+    setUntaggedOnly(false);
+    setSelectedTags((current) =>
+      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
+    );
+  }
+
+  async function changeModelTags(change: () => Promise<Tag[]>) {
+    await change();
+    await refresh();
+  }
+
+  function tagEditingFor(model: Model | undefined): TagEditing | undefined {
+    // Samples are not stored in the library, so they can't be tagged. The demo has no server.
+    if (demo || model === undefined || model.source === 'sample') {
+      return undefined;
+    }
+    return {
+      known: tagList,
+      onAdd: (name) => changeModelTags(() => api.addModelTag(model.id, name)),
+      onRemove: (tag) => changeModelTags(() => api.removeModelTag(model.id, tag.id)),
+    };
   }
 
   const tabs: { filter: Filter; label: string; count: number }[] = [
@@ -268,6 +330,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
       {route.page === 'model' && models !== null && (
         <ModelPage
           model={[...models, ...samples].find((candidate) => candidate.id === route.id)}
+          tagEditing={tagEditingFor(
+            [...models, ...samples].find((candidate) => candidate.id === route.id),
+          )}
           fileUrl={api.fileUrl}
           partUrl={api.partUrl}
           thumbnailUrl={api.thumbnailUrl}
@@ -317,6 +382,24 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
               />
             )}
           </div>
+
+          {(usedTags.length > 0 || untaggedOnly) && (
+            <TagFilter
+              tags={usedTags}
+              selected={untaggedOnly ? [] : activeTags}
+              untaggedCount={untaggedCount}
+              untaggedSelected={untaggedOnly}
+              onToggle={toggleTag}
+              onToggleUntagged={() => {
+                setSelectedTags([]);
+                setUntaggedOnly((current) => !current);
+              }}
+              onClear={() => {
+                setSelectedTags([]);
+                setUntaggedOnly(false);
+              }}
+            />
+          )}
 
           {onlySamples && !demo && (
             <p className="notice notice-info">

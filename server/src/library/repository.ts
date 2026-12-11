@@ -8,9 +8,11 @@ import type {
   ModelPartInfo,
   ModelSource,
   ModelStatus,
+  Tag,
 } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 import { pieceThumbnailHash } from '../thumbnails/pieceHash.js';
+import { tagsOfAllModels } from './tags.js';
 
 interface FolderRow {
   id: number;
@@ -103,7 +105,7 @@ function toModelFile(file: FileRecord, parts: ModelPart[]): ModelFile {
   };
 }
 
-function toModel(row: ModelRow, files: ModelFile[]): Model | null {
+function toModel(row: ModelRow, files: ModelFile[], tags: Tag[]): Model | null {
   const first = files[0];
   if (first === undefined) {
     return null;
@@ -121,6 +123,7 @@ function toModel(row: ModelRow, files: ModelFile[]): Model | null {
     lastSeenAt: row.last_seen_at,
     missingSince: row.missing_since,
     files,
+    tags,
   };
 }
 
@@ -285,9 +288,10 @@ export function listModels(db: Db, status?: ModelStatus): Model[] {
     filesByModel.set(file.modelId, files);
   }
 
+  const tagsByModel = tagsOfAllModels(db);
   const models: Model[] = [];
   for (const row of rows) {
-    const model = toModel(row, filesByModel.get(row.id) ?? []);
+    const model = toModel(row, filesByModel.get(row.id) ?? [], tagsByModel.get(row.id) ?? []);
     if (model !== null) {
       models.push(model);
     }

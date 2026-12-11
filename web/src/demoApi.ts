@@ -39,6 +39,12 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     removeFolder: unavailable,
     browse: unavailable,
     setFolderAutoScan: unavailable,
+    listTags: () => Promise.resolve([]),
+    createTag: unavailable,
+    renameTag: unavailable,
+    deleteTag: unavailable,
+    addModelTag: unavailable,
+    removeModelTag: unavailable,
     subscribe: () => () => undefined,
     // The sample files are copied next to the page, and their paths are relative to it.
     fileUrl: (file) => file.path,

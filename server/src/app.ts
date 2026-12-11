@@ -7,6 +7,7 @@ import {
   APP_NAME,
   DEFAULT_FOLDER_EXTENSIONS,
   LIBRARY_CHANGED_EVENT,
+  MAX_TAG_NAME_LENGTH,
   type AddFolderRequest,
   type BrowseResponse,
   type FolderSummary,
@@ -14,11 +15,15 @@ import {
   type HealthResponse,
   type Model,
   type ModelStatus,
+  type ModelTagsResponse,
   type ModelsResponse,
   type RemoveFolderResponse,
+  type RemoveTagResponse,
   type SamplesResponse,
   type ScanResponse,
   type ScanSummary,
+  type TagNameRequest,
+  type TagsResponse,
   type UpdateFolderRequest,
 } from '@layerloft/shared';
 import fastifyStatic from '@fastify/static';
@@ -36,6 +41,15 @@ import {
   setFolderAutoScan,
 } from './library/repository.js';
 import { listSamples } from './library/samples.js';
+import {
+  addTagToModel,
+  createTag,
+  deleteTag,
+  listTags,
+  removeTagFromModel,
+  renameTag,
+  type TagError,
+} from './library/tags.js';
 import { scanLibrary } from './library/scanner.js';
 import { MAX_PART_BYTES, openZipModelEntry, ZipEntryError } from './library/zip.js';
 import { FolderWatchers } from './library/watcher.js';
@@ -438,6 +452,112 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
       const parent = path.dirname(folderPath);
       return { path: folderPath, parent: parent === folderPath ? null : parent, folders };
+    },
+  );
+
+  const tagNameBody = {
+    type: 'object',
+    required: ['name'],
+    additionalProperties: false,
+    properties: { name: { type: 'string', maxLength: 200 } },
+  };
+  const idParam = { type: 'integer' };
+
+  function tagFailure(reply: FastifyReply, error: TagError) {
+    if (error === 'invalid') {
+      return reply.code(400).send({
+        error: `a tag name is 1 to ${MAX_TAG_NAME_LENGTH} characters, with no line breaks`,
+      });
+    }
+    if (error === 'taken') {
+      return reply.code(409).send({ error: 'there is already a tag with this name' });
+    }
+    return reply.code(404).send({ error: 'there is no such tag or model in the library' });
+  }
+
+  app.get('/api/tags', async (): Promise<TagsResponse> => ({ tags: listTags(db) }));
+
+  app.post<{ Body: TagNameRequest }>(
+    '/api/tags',
+    { schema: { body: tagNameBody } },
+    async (request, reply) => {
+      const result = createTag(db, request.body.name, new Date());
+      if (typeof result === 'string') {
+        return tagFailure(reply, result);
+      }
+      notifyChanged();
+      return reply.code(201).send(result);
+    },
+  );
+
+  app.patch<{ Params: { id: number }; Body: TagNameRequest }>(
+    '/api/tags/:id',
+    {
+      schema: {
+        params: { type: 'object', required: ['id'], properties: { id: idParam } },
+        body: tagNameBody,
+      },
+    },
+    async (request, reply) => {
+      const result = renameTag(db, request.params.id, request.body.name);
+      if (typeof result === 'string') {
+        return tagFailure(reply, result);
+      }
+      notifyChanged();
+      return result;
+    },
+  );
+
+  app.delete<{ Params: { id: number } }>(
+    '/api/tags/:id',
+    { schema: { params: { type: 'object', required: ['id'], properties: { id: idParam } } } },
+    async (request, reply): Promise<RemoveTagResponse | void> => {
+      const modelCount = deleteTag(db, request.params.id);
+      if (modelCount === null) {
+        return tagFailure(reply, 'missing');
+      }
+      notifyChanged();
+      return { modelCount };
+    },
+  );
+
+  /** Puts a tag on a model, making the tag if it is new. Only models of the library can be tagged, not samples. */
+  app.post<{ Params: { id: number }; Body: TagNameRequest }>(
+    '/api/models/:id/tags',
+    {
+      schema: {
+        params: { type: 'object', required: ['id'], properties: { id: idParam } },
+        body: tagNameBody,
+      },
+    },
+    async (request, reply): Promise<ModelTagsResponse | void> => {
+      const result = addTagToModel(db, request.params.id, request.body.name, new Date());
+      if (typeof result === 'string') {
+        return tagFailure(reply, result);
+      }
+      notifyChanged();
+      return { tags: result };
+    },
+  );
+
+  app.delete<{ Params: { id: number; tagId: number } }>(
+    '/api/models/:id/tags/:tagId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id', 'tagId'],
+          properties: { id: idParam, tagId: idParam },
+        },
+      },
+    },
+    async (request, reply): Promise<ModelTagsResponse | void> => {
+      const result = removeTagFromModel(db, request.params.id, request.params.tagId);
+      if (typeof result === 'string') {
+        return tagFailure(reply, result);
+      }
+      notifyChanged();
+      return { tags: result };
     },
   );
 

@@ -2,6 +2,7 @@ import type { Model } from '@layerloft/shared';
 import { fileTypeLabel, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
+import { TagList } from './TagList';
 
 export function ModelTable({ models }: { models: Model[] }) {
   return (
@@ -13,6 +14,7 @@ export function ModelTable({ models }: { models: Model[] }) {
             <th scope="col">Name</th>
             <th scope="col">Type</th>
             <th scope="col">Size</th>
+            <th scope="col">Tags</th>
             <th scope="col">Folder</th>
             <th scope="col">Status</th>
           </tr>
@@ -30,6 +32,9 @@ export function ModelTable({ models }: { models: Model[] }) {
                 </th>
                 <td>{fileTypeLabel(model.name)}</td>
                 <td>{formatBytes(model.size)}</td>
+                <td>
+                  <TagList tags={model.tags} />
+                </td>
                 <td className="cell-folder" title={parentFolder(model.path)}>
                   {parentFolder(model.path)}
                 </td>

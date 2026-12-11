@@ -8,6 +8,11 @@ import {
   type FoldersResponse,
   type Model,
   type ModelsResponse,
+  type ModelTagsResponse,
+  type RemoveTagResponse,
+  type Tag,
+  type TagsResponse,
+  type TagSummary,
   type RemoveFolderResponse,
   type SamplesResponse,
   type ScanResponse,
@@ -40,6 +45,17 @@ export interface LibraryApi {
    * listening.
    */
   subscribe(onChange: () => void): () => void;
+  /** Every tag with how many models have it. */
+  listTags(): Promise<TagSummary[]>;
+  /** Makes a tag. Rejects if the name is not allowed or is taken. */
+  createTag(name: string): Promise<Tag>;
+  renameTag(id: number, name: string): Promise<Tag>;
+  /** Deletes a tag and takes it off its models. No model file is touched. */
+  deleteTag(id: number): Promise<RemoveTagResponse>;
+  /** Puts a tag on a model, making the tag if it is new. Gives the model's tags. */
+  addModelTag(modelId: number, name: string): Promise<Tag[]>;
+  /** Takes a tag off a model. Gives the model's tags. */
+  removeModelTag(modelId: number, tagId: number): Promise<Tag[]>;
   /** Where the bytes of a model file can be loaded from, for the 3D preview. */
   fileUrl(file: ModelFile): string;
   /** Where the bytes of one model file inside a zip can be loaded from. */
@@ -65,6 +81,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   return (await response.json()) as T;
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
 /** The real library, served by the Layerloft server. */
@@ -103,6 +123,31 @@ export const httpApi: LibraryApi = {
     const source = new EventSource('/api/events');
     source.addEventListener(LIBRARY_CHANGED_EVENT, onChange);
     return () => source.close();
+  },
+  async listTags() {
+    return (await request<TagsResponse>('/api/tags')).tags;
+  },
+  async createTag(name) {
+    return await request<Tag>('/api/tags', jsonBody('POST', { name }));
+  },
+  async renameTag(id, name) {
+    return await request<Tag>(`/api/tags/${id}`, jsonBody('PATCH', { name }));
+  },
+  async deleteTag(id) {
+    return await request<RemoveTagResponse>(`/api/tags/${id}`, { method: 'DELETE' });
+  },
+  async addModelTag(modelId, name) {
+    const body = await request<ModelTagsResponse>(
+      `/api/models/${modelId}/tags`,
+      jsonBody('POST', { name }),
+    );
+    return body.tags;
+  },
+  async removeModelTag(modelId, tagId) {
+    const body = await request<ModelTagsResponse>(`/api/models/${modelId}/tags/${tagId}`, {
+      method: 'DELETE',
+    });
+    return body.tags;
   },
   fileUrl(file) {
     return `/api/files/${file.id}/content`;

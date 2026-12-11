@@ -98,4 +98,24 @@ export const migrations: readonly string[] = [
      SET extensions = extensions || ',.zip'
    WHERE ',' || extensions || ',' NOT LIKE '%,.zip,%';
   `,
+
+  // 5: tags that the person makes, and which models have them. Names are
+  // unique ignoring upper and lower case. A tag is only a label in Layerloft's
+  // own data: nothing about a model file changes. Removing a model or a tag
+  // removes its links.
+  `
+  CREATE TABLE tags (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE model_tags (
+    model_id INTEGER NOT NULL REFERENCES models (id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+    PRIMARY KEY (model_id, tag_id)
+  ) STRICT;
+
+  CREATE INDEX model_tags_tag ON model_tags (tag_id);
+  `,
 ];
