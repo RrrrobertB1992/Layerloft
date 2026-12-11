@@ -43,6 +43,8 @@ interface PreviewItem {
   together?: true;
   /** What has to be loaded for this, added up. */
   size: number;
+  /** The picture shown until the 3D view is loaded. */
+  thumbnailUrl: string;
   sources: ViewerSource[];
 }
 
@@ -64,7 +66,12 @@ const partKey = (part: ModelPart) => `p${part.id}`;
 const plateKey = (file: ModelFile) => `z${file.id}`;
 
 /** The files and zip pieces of a model that can be previewed now, in the order of the list. */
-function previewItems(model: Model, urls: Urls): PreviewItem[] {
+function previewItems(
+  model: Model,
+  urls: Urls,
+  thumbnailUrl: string,
+  partThumbnailUrl: (part: ModelPart) => string,
+): PreviewItem[] {
   const items: PreviewItem[] = [];
   for (const file of model.files) {
     if (file.status !== 'present') {
@@ -76,6 +83,7 @@ function previewItems(model: Model, urls: Urls): PreviewItem[] {
         key: fileKey(file),
         name: file.name,
         size: file.size,
+        thumbnailUrl,
         sources: [{ name: file.name, url: urls.fileUrl(file), format }],
       });
     }
@@ -87,6 +95,7 @@ function previewItems(model: Model, urls: Urls): PreviewItem[] {
           key: partKey(part),
           name: part.name,
           size: part.size,
+          thumbnailUrl: partThumbnailUrl(part),
           sources: [{ name: part.name, url: urls.partUrl(file, part), format: partFormat }],
         });
       }
@@ -98,6 +107,7 @@ function previewItems(model: Model, urls: Urls): PreviewItem[] {
         together: true,
         name: `all ${pieces.length} pieces of ${file.name}`,
         size: pieces.reduce((total, piece) => total + piece.size, 0),
+        thumbnailUrl,
         sources: pieces.flatMap((piece) => piece.sources),
       });
     }
@@ -178,11 +188,25 @@ function FileRows({
   );
 }
 
-/** The 3D preview of a model, or the reason there isn't one. */
-function Preview({ hasFiles, selected }: { hasFiles: boolean; selected: PreviewItem | undefined }) {
+/**
+ * The 3D preview of a model, or the reason there isn't one. Nothing is
+ * downloaded until the person asks: the thumbnail shows first, with a button
+ * that loads the 3D view. That keeps mobile data safe, so only people who
+ * turned on automatic loading get the view without a click, and files over
+ * the size limit always wait for the button.
+ */
+function Preview({
+  hasFiles,
+  selected,
+  retryKey,
+}: {
+  hasFiles: boolean;
+  selected: PreviewItem | undefined;
+  retryKey: number;
+}) {
   const [settings] = useState(loadPreviewSettings);
-  // Items that the person chose to load although they are over the size limit.
-  const [allowed, setAllowed] = useState<ReadonlySet<string>>(new Set());
+  // Items whose 3D view the person asked for. It stays loaded if they come back to it.
+  const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set());
 
   if (!settings.enabled) {
     return (
@@ -201,26 +225,37 @@ function Preview({ hasFiles, selected }: { hasFiles: boolean; selected: PreviewI
     );
   }
 
-  const limit = settings.maxSizeMb * 1024 * 1024;
-  if (selected.size > limit && !allowed.has(selected.key)) {
+  const big = selected.size > settings.maxSizeMb * 1024 * 1024;
+  if (loaded.has(selected.key) || (settings.autoLoad && !big)) {
     return (
-      <div className="notice notice-info">
-        <p>
-          {selected.name} is {formatBytes(selected.size)}, over your preview limit of{' '}
-          {settings.maxSizeMb} MB. A large file can take a while to load.
-        </p>
-        <button type="button" onClick={() => setAllowed(new Set([...allowed, selected.key]))}>
-          View anyway
-        </button>{' '}
-        <a href="#/settings">Change the limit</a>
-      </div>
+      <Suspense fallback={<p className="preview-note">Loading the preview…</p>}>
+        <ModelViewer key={selected.key} sources={selected.sources} label={selected.name} />
+      </Suspense>
     );
   }
 
   return (
-    <Suspense fallback={<p className="preview-note">Loading the preview…</p>}>
-      <ModelViewer key={selected.key} sources={selected.sources} label={selected.name} />
-    </Suspense>
+    <div className="preview-gate">
+      <div className="preview-gate-stage">
+        <Thumbnail key={selected.key} url={selected.thumbnailUrl} retryKey={retryKey} />
+      </div>
+      <div className="preview-gate-bar">
+        <p className="preview-gate-label">{selected.name}</p>
+        <button type="button" onClick={() => setLoaded(new Set([...loaded, selected.key]))}>
+          Load 3D preview
+        </button>
+      </div>
+      <p className="preview-gate-note">
+        {formatBytes(selected.size)} will be downloaded.
+        {big && (
+          <>
+            {' '}
+            <strong>This one is big</strong>, over your limit of {settings.maxSizeMb} MB, and can
+            take a while to load. <a href="#/settings">Change the limit</a>
+          </>
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -320,7 +355,7 @@ function ModelDetail({
     picture: PICTURE_REM[loadPictureSize()],
     piece: PIECE_REM[loadPieceSize()],
   }));
-  const items = previewItems(model, urls);
+  const items = previewItems(model, urls, thumbnailUrl, partThumbnailUrl);
   const viewableKeys = new Set(items.map((item) => item.key));
   // Until something is chosen, the first file or piece is shown, not all the pieces together.
   const selected =
@@ -421,7 +456,7 @@ function ModelDetail({
       )}
 
       <h3>Preview</h3>
-      <Preview hasFiles={model.files.length > 0} selected={selected} />
+      <Preview hasFiles={model.files.length > 0} selected={selected} retryKey={retryKey} />
 
       <h3>Files</h3>
       <div className="table-wrap">

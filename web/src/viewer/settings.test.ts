@@ -13,13 +13,13 @@ afterEach(() => {
 
 describe('preview settings', () => {
   it('start on, with a 25 MB limit', () => {
-    expect(loadPreviewSettings()).toEqual({ enabled: true, maxSizeMb: 25 });
+    expect(loadPreviewSettings()).toEqual({ enabled: true, maxSizeMb: 25, autoLoad: false });
     expect(DEFAULT_PREVIEW_SETTINGS.maxSizeMb).toBe(25);
   });
 
   it('are remembered', () => {
-    savePreviewSettings({ enabled: false, maxSizeMb: 80 });
-    expect(loadPreviewSettings()).toEqual({ enabled: false, maxSizeMb: 80 });
+    savePreviewSettings({ enabled: false, maxSizeMb: 80, autoLoad: true });
+    expect(loadPreviewSettings()).toEqual({ enabled: false, maxSizeMb: 80, autoLoad: true });
   });
 
   it.each(['not json', '{"enabled":"yes","maxSizeMb":"big"}', '{"maxSizeMb":-3}', '[]', 'null'])(
@@ -35,7 +35,7 @@ describe('preview settings', () => {
       'layerloft.previewSettings',
       JSON.stringify({ enabled: false, maxSizeMb: 'x' }),
     );
-    expect(loadPreviewSettings()).toEqual({ enabled: false, maxSizeMb: 25 });
+    expect(loadPreviewSettings()).toEqual({ enabled: false, maxSizeMb: 25, autoLoad: false });
   });
 
   it('work when storage is not available', () => {
@@ -46,7 +46,9 @@ describe('preview settings', () => {
       throw new Error('full');
     });
     expect(loadPreviewSettings()).toEqual(DEFAULT_PREVIEW_SETTINGS);
-    expect(() => savePreviewSettings({ enabled: false, maxSizeMb: 5 })).not.toThrow();
+    expect(() =>
+      savePreviewSettings({ enabled: false, maxSizeMb: 5, autoLoad: false }),
+    ).not.toThrow();
   });
 
   it('only accept sizes from 1 to 2000 MB', () => {

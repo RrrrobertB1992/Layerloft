@@ -1,11 +1,17 @@
 export interface PreviewSettings {
   /** Whether the 3D preview shows at all. */
   enabled: boolean;
-  /** Files larger than this ask before they load, in megabytes. */
+  /** Files larger than this get a warning on the load button, in megabytes. */
   maxSizeMb: number;
+  /** Load the 3D view without a click. Files over `maxSizeMb` still wait for one. */
+  autoLoad: boolean;
 }
 
-export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = { enabled: true, maxSizeMb: 25 };
+export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
+  enabled: true,
+  maxSizeMb: 25,
+  autoLoad: false,
+};
 export const MIN_PREVIEW_SIZE_MB = 1;
 export const MAX_PREVIEW_SIZE_MB = 2000;
 
@@ -31,11 +37,14 @@ export function loadPreviewSettings(): PreviewSettings {
     const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as {
       enabled?: unknown;
       maxSizeMb?: unknown;
+      autoLoad?: unknown;
     } | null;
     return {
       enabled:
         typeof stored?.enabled === 'boolean' ? stored.enabled : DEFAULT_PREVIEW_SETTINGS.enabled,
       maxSizeMb: validMaxSizeMb(stored?.maxSizeMb) ?? DEFAULT_PREVIEW_SETTINGS.maxSizeMb,
+      autoLoad:
+        typeof stored?.autoLoad === 'boolean' ? stored.autoLoad : DEFAULT_PREVIEW_SETTINGS.autoLoad,
     };
   } catch {
     return DEFAULT_PREVIEW_SETTINGS;
