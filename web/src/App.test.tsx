@@ -161,6 +161,38 @@ describe('library view', () => {
     expect(screen.getByText('cable-clip.stl')).toBeTruthy();
   });
 
+  it('changes the size of the cards with the slider, and remembers it', async () => {
+    const first = render(<App api={fakeApi()} />);
+    await screen.findByText('benchy.stl');
+    const grid = () => document.querySelector('ul.grid') as HTMLElement;
+    const slider = screen.getByRole('slider', { name: 'Thumbnail size' });
+    expect(slider.getAttribute('aria-valuetext')).toBe('5 per row');
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('5');
+
+    fireEvent.change(slider, { target: { value: '4' } });
+
+    expect(slider.getAttribute('aria-valuetext')).toBe('2 per row');
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('2');
+    fireEvent.change(slider, { target: { value: '0' } });
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('10');
+
+    first.unmount();
+    render(<App api={fakeApi()} />);
+    await screen.findByText('benchy.stl');
+    expect(
+      screen.getByRole('slider', { name: 'Thumbnail size' }).getAttribute('aria-valuetext'),
+    ).toBe('10 per row');
+  });
+
+  it('has no size slider in the list view, where there are no thumbnails', async () => {
+    render(<App api={fakeApi()} />);
+    await screen.findByText('benchy.stl');
+
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
   it('switches to a list and remembers the choice', async () => {
     const first = render(<App api={fakeApi()} />);
     await screen.findByText('benchy.stl');

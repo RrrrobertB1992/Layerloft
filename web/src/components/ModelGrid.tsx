@@ -1,4 +1,6 @@
 import type { Model } from '@layerloft/shared';
+import type { CSSProperties } from 'react';
+import { DEFAULT_GRID_SIZE, GRID_COLUMNS, type SizeId } from '../thumbnailSizes';
 import { fileTypeLabel, folderName, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
@@ -8,14 +10,17 @@ export function ModelGrid({
   models,
   thumbnailUrl,
   retryKey,
+  size = DEFAULT_GRID_SIZE,
 }: {
   models: Model[];
   thumbnailUrl: (model: Model) => string;
   /** Changes when the library changed, so thumbnails that were not there yet are tried again. */
   retryKey: number;
+  /** How many cards are in a row. */
+  size?: SizeId;
 }) {
   return (
-    <ul className="grid">
+    <ul className="grid" style={{ '--grid-columns': GRID_COLUMNS[size] } as CSSProperties}>
       {models.map((model) => {
         const missing = missingLabel(model);
         return (

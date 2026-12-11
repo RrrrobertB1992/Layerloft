@@ -101,6 +101,7 @@ The rest can be done in any order.
 - [ ] Sort: name, date added, size, type, folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
 - [~] Model detail page. The basics: name, status, folder, dates, and the list of files. Opened from the name on a card or in the list. Tags, notes, editing, and the viewer come later.
+- [ ] Redo the model detail page (owner). The page is planned to be redesigned, and the new layout will most likely show the picture at the top at one fixed size. If it does, the "Picture on a model's page" choice in Settings is no longer needed and is removed then. The choice for the pictures next to the pieces of a zip stays unless the new design changes the file list too.
 - [ ] Bulk select and bulk actions
 - [ ] Favorites (idea)
 - [ ] Print status: to print, printed, failed (idea)
@@ -136,7 +137,7 @@ The rest can be done in any order.
   - [x] Use the preview image stored inside a 3MF when there is one (the thumbnail that the 3MF names in its package, as OrcaSlicer, Bambu Studio, and PrusaSlicer save it). The model is not read then, so the 50 MB limit does not apply to it.
   - [x] Render the others. The server draws STL, OBJ, and 3MF (with the colors of the file, and the filament colors of OrcaSlicer and Bambu Studio, painted ones too) after each scan, in the background, and a zip as all its pieces on a plate. Models over 50 MB keep the cube.
   - [x] A thumbnail for each piece of a zip, shown in front of the piece in the file list of the model page (up to 50 pieces per zip). A 3MF piece uses its own preview picture, and a zip that holds only one 3MF uses that picture too. A piece over the size limit keeps the cube.
-  - [ ] Setting for the size of the thumbnails (owner). A slider that makes the thumbnails in the library grid bigger or smaller, so you can fit more models on the screen or see more detail. The thumbnails are drawn at 512 × 512 pixels, so they stay sharp when shown larger. The chosen size is remembered in the browser.
+  - [x] Setting for the size of the thumbnails (owner). A slider above the library grid, with five steps, sets how many cards fit in a row (10, 7, 5, 3, or 2), so you can fit more models on the screen or see more detail. 5 is the default, and on a narrow page fewer fit in a row. Settings has two more choices, each with the sizes Tiny, Small, Medium, Large, and Huge: the picture at the top of a model's page (88, 128, 192, 256, or 384 px) and the small pictures next to the pieces of a zip (40, 80, 128, 192, or 256 px). Tiny is the default for both and is the size it was before. All choices are remembered in the browser.
   - [ ] Smoother shading for drawn thumbnails (optional). Thumbnails that Layerloft draws itself are shaded flat, one color for each small triangle of the model, so curved surfaces look slightly grainy next to the pictures slicers make. A smooth option would blend the shading between neighboring triangles. It would be a choice, because a model with sharp edges, such as a cube, can look wrong when smoothed.
   - [ ] Setting for the biggest model that gets a thumbnail (owner). It is 50 MB for now and can't be changed.
   - [ ] Use an image inside a zip as the thumbnail (owner). The zip-reading step that pulls one entry out now exists (`openZipModelEntry`). The scanner still has to record which entries are images.

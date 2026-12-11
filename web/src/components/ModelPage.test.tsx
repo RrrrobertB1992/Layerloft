@@ -239,6 +239,31 @@ function zip(parts: [number, string, number?][], extra: Partial<ModelFile> = {})
   });
 }
 
+describe('the size of the pictures on the page', () => {
+  afterEach(() => window.localStorage.clear());
+  const sizes = () => {
+    const section = document.querySelector('section.detail') as HTMLElement;
+    return [
+      section.style.getPropertyValue('--detail-picture'),
+      section.style.getPropertyValue('--detail-piece'),
+    ];
+  };
+
+  it('is the smallest size until it is changed in Settings', () => {
+    show([zip([[11, 'a.stl']])]);
+
+    expect(sizes()).toEqual(['5.5rem', '2.5rem']);
+  });
+
+  it('follows the two sizes chosen in Settings, each on its own', () => {
+    window.localStorage.setItem('layerloft.pictureThumbnailSize', 'large');
+    window.localStorage.setItem('layerloft.pieceThumbnailSize', 'small');
+    show([zip([[11, 'a.stl']])]);
+
+    expect(sizes()).toEqual(['16rem', '5rem']);
+  });
+});
+
 describe('the pieces of a zip', () => {
   it('shows a thumbnail of each piece before its name, not of the zip itself', () => {
     const { container } = render(

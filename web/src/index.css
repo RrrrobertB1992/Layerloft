@@ -47,6 +47,11 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Keeps the page from shifting sideways when a scrollbar appears while the grid resizes. */
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -117,6 +122,26 @@ button:disabled {
 .scan-note {
   font-size: 0.8125rem;
   color: var(--text-muted);
+}
+
+.size-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.size-slider input {
+  width: 9rem;
+}
+
+/* Wide enough for the longest name, so the slider doesn't move when the name changes. */
+.size-slider-value {
+  display: inline-block;
+  width: 5.5rem;
+  color: var(--text);
+  font-weight: 600;
 }
 
 .toolbar {
@@ -229,7 +254,21 @@ button:disabled {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  /*
+   * The chosen number of cards in a row, which share the width. On a page too
+   * narrow for that, the cards stop at 6rem and fewer fit in a row. The 1px
+   * keeps rounding from dropping a column.
+   */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        6rem,
+        calc((100% - (var(--grid-columns, 7) - 1) * 0.75rem) / var(--grid-columns, 7) - 1px)
+      ),
+      1fr
+    )
+  );
   gap: 0.75rem;
 }
 
@@ -612,13 +651,15 @@ input[type='text'] {
   display: flex;
   align-items: center;
   gap: 1rem;
+  flex-wrap: wrap;
   margin-bottom: 1.25rem;
 }
 
 .detail-thumb {
   flex: none;
   overflow: hidden;
-  width: 5.5rem;
+  width: var(--detail-picture, 5.5rem);
+  max-width: 100%;
   aspect-ratio: 1;
   border-radius: 12px;
   background: var(--surface-muted);
@@ -680,6 +721,7 @@ input[type='text'] {
 }
 
 .table th.cell-part {
+  max-width: none;
   padding-left: 1.75rem;
   font-weight: 400;
   color: var(--text-muted);
@@ -690,8 +732,9 @@ input[type='text'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--detail-piece, 2.5rem);
+  height: var(--detail-piece, 2.5rem);
+  flex: none;
   margin-right: 0.625rem;
   vertical-align: middle;
   background: var(--surface-muted);
@@ -700,8 +743,8 @@ input[type='text'] {
 }
 
 .part-thumb svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 50%;
+  height: 50%;
 }
 
 .file-note {
