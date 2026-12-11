@@ -56,6 +56,10 @@ export function materialsUrls(contentUrl: string, text: string): string[] {
   if (contentUrl.endsWith('/content')) {
     return [`${contentUrl.slice(0, -'/content'.length)}/materials`];
   }
+  // A piece of a sample zip in the demo: the build unpacked its materials next to it.
+  if (/(^|\/)parts\/-?\d+\.obj$/i.test(contentUrl)) {
+    return [contentUrl.replace(/\.obj$/i, '.mtl')];
+  }
   const folder = contentUrl.slice(0, contentUrl.lastIndexOf('/') + 1);
   return objMaterialLibraries(text)
     .filter(isPlainMaterialName)

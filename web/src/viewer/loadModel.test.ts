@@ -179,6 +179,8 @@ describe('loadModelObject', () => {
     it('only asks for plain .mtl names without a server', () => {
       const text = 'mtllib ../a.mtl\nmtllib sub/b.mtl\nmtllib c.txt\nmtllib .mtl\nmtllib ok.mtl\n';
       expect(materialsUrls('samples/x.obj', text)).toEqual(['samples/ok.mtl']);
+      // A piece of a sample zip in the demo has its materials unpacked next to it, by id.
+      expect(materialsUrls('parts/-10002.obj', text)).toEqual(['parts/-10002.mtl']);
       expect(materialsUrls('/api/files/3/content', text)).toEqual(['/api/files/3/materials']);
     });
   });

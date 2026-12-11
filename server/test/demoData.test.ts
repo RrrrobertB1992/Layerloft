@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { demoPartPath } from '@layerloft/shared';
+import { demoPartMaterialsPath, demoPartPath } from '@layerloft/shared';
 import { DEMO_DATA_FILE, exportDemoData } from '../src/library/demoData.js';
 import { boxStl } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
@@ -131,5 +131,33 @@ describe('demoPartPath', () => {
     [{ id: 9, name: 'weird.stl/../../x.verylongextension' }, 'parts/9'],
   ])('names %j as %s, from the id and a plain extension only', (part, expected) => {
     expect(demoPartPath(part)).toBe(expected);
+  });
+
+  it('unpacks the material library of each OBJ in a sample zip, found like the server finds it', async () => {
+    const obj = (library: string) => `mtllib ${library}\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n`;
+    writeFileSync(
+      path.join(samples, 'colors.zip'),
+      makeZip({
+        'next/a.obj': obj('a.mtl'),
+        'next/a.mtl': 'newmtl a\nKd 1 0 0\n',
+        'top/b.obj': obj('shared.mtl'),
+        'shared.mtl': 'newmtl b\nKd 0 0 1\n',
+        'none/c.obj': obj('gone.mtl'),
+        'plain/d.obj': 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n',
+      }),
+    );
+
+    await exportDemoData(samples, out);
+
+    const zip = readData().samples.find((sample) => sample.name === 'colors.zip')!;
+    const materials = (name: string) => {
+      const part = zip.files[0]!.parts.find((candidate) => candidate.name === name)!;
+      const file = path.join(out, demoPartMaterialsPath(part));
+      return existsSync(file) ? readFileSync(file, 'utf8') : null;
+    };
+    expect(materials('next/a.obj')).toBe('newmtl a\nKd 1 0 0\n');
+    expect(materials('top/b.obj')).toBe('newmtl b\nKd 0 0 1\n');
+    expect(materials('none/c.obj')).toBeNull();
+    expect(materials('plain/d.obj')).toBeNull();
   });
 });

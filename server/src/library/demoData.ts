@@ -2,9 +2,10 @@ import { createWriteStream } from 'node:fs';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { demoPartPath, type SamplesResponse } from '@layerloft/shared';
+import { demoPartMaterialsPath, demoPartPath, type SamplesResponse } from '@layerloft/shared';
 import { listSamples } from './samples.js';
 import { generateThumbnails } from '../thumbnails/generate.js';
+import { loadMaterials, readHeadOfZipEntry, zipReader } from '../thumbnails/materials.js';
 import { openZipModelEntry } from './zip.js';
 
 /** Where the sample files are served from in the demo, next to `demo-data.json`. */
@@ -54,6 +55,14 @@ export async function exportDemoData(samplesDir: string, outDir: string): Promis
         await mkdir(path.dirname(target), { recursive: true });
         const entry = await openZipModelEntry(file.path, part.name);
         await pipeline(entry.stream, createWriteStream(target));
+        if (part.name.toLowerCase().endsWith('.obj')) {
+          // The material library the server would find for this OBJ, so the demo shows its colors.
+          const head = await readHeadOfZipEntry(file.path, part.name);
+          const materials = await loadMaterials(head, zipReader(file.path, part.name));
+          if (materials !== '') {
+            await writeFile(path.join(outDir, demoPartMaterialsPath(part)), materials);
+          }
+        }
       }
     }
   }
