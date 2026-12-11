@@ -62,9 +62,12 @@ const ARRAY_TAGS = new Set([
 ]);
 
 // Available in Node and in every browser, but not in this package's type libraries.
-declare const TextDecoder: new () => { decode(input: Uint8Array): string };
+declare const TextDecoder: new (label?: string) => { decode(input: Uint8Array): string };
 const decoder = new TextDecoder();
 const text = (data: Uint8Array): string => decoder.decode(data);
+/** One character for each byte, so a position in the text is a position in the bytes. For finding things, not for names. */
+const latin1Decoder = new TextDecoder('latin1');
+const latin1 = (data: Uint8Array): string => latin1Decoder.decode(data);
 
 const xml = new XMLParser({
   ignoreAttributes: false,
@@ -94,15 +97,655 @@ function colorOf(text: string | undefined): [number, number, number] | null {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
+/**
+ * The triangles of one `<triangles>` list. A model can have hundreds of
+ * thousands of them, so they are read straight into numbers and never become
+ * an XML tree, which is what made big models slow to open.
+ */
+type TriangleExtra = { pid?: string; p1?: string; pindex?: string };
+
+interface TriangleData {
+  /** v1, v2, v3 of each triangle, times 3, as the numbers in the file (NaN if there is none). */
+  corners: Float64Array;
+  /** The few attributes that only some triangles carry, by the number of the triangle. */
+  extras: Map<number, TriangleExtra>;
+  /** For each triangle, the place of its `paint_color` in `paintCodes`, or 0 for none. */
+  paints: Float64Array;
+  /** The different `paint_color` values of the list. A model has few, for many triangles. */
+  paintCodes: string[];
+}
+
+/** The different `paint_color` values of a list, so each is only made into a string once. */
+class PaintTable {
+  readonly codes: string[] = [''];
+  private readonly places = new Map<number | string, number>();
+
+  private place(key: number | string, code: () => string): number {
+    let place = this.places.get(key);
+    if (place === undefined) {
+      place = this.codes.length;
+      this.codes.push(code());
+      this.places.set(key, place);
+    }
+    return place;
+  }
+
+  add(code: string): number {
+    return this.place(code, () => code);
+  }
+
+  /** The same for the bytes `from` up to `to`, which are one character each. Short codes make no string unless they are new. */
+  addBytes(data: Uint8Array, source: string, from: number, to: number): number {
+    if (to - from > 6) {
+      return this.add(source.slice(from, to));
+    }
+    let key = 1;
+    for (let i = from; i < to; i++) {
+      key = key * 256 + (data[i] as number);
+    }
+    return this.place(key, () => source.slice(from, to));
+  }
+}
+
 interface ModelFile {
   objects: Map<string, Node>;
   /** Property group id → colors, from `basematerials` and `colorgroup`. */
   colors: Map<string, ([number, number, number] | null)[]>;
   items: Node[];
+  /** x, y, z of the vertices of each `<vertices>` list, by the number the list was given. */
+  vertices: Map<string, Float64Array>;
+  triangles: Map<string, TriangleData>;
+}
+
+/** The attribute that stands in for a `<vertices>` or `<triangles>` list in the tree. */
+const LIST_ATTRIBUTE = 'llist';
+
+/** Numbers that are collected one by one, in a typed array that grows as needed. */
+class Doubles {
+  private values = new Float64Array(1 << 16);
+  private count = 0;
+
+  push(value: number): void {
+    if (this.count === this.values.length) {
+      const bigger = new Float64Array(this.values.length * 2);
+      bigger.set(this.values);
+      this.values = bigger;
+    }
+    this.values[this.count++] = value;
+  }
+
+  get length(): number {
+    return this.count;
+  }
+
+  toArray(): Float64Array {
+    return this.values.slice(0, this.count);
+  }
+}
+
+const POWERS_OF_TEN = [
+  1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+];
+
+/**
+ * The number written in `source` from `from` up to `to`, the same as
+ * `Number(source.slice(from, to))` but without making a string. A plain
+ * decimal with up to 15 digits is the same whole number divided by a power of
+ * ten, which is exact. Anything else, such as an exponent, is left to `Number`.
+ */
+function readNumber(source: string, from: number, to: number): number {
+  let i = from;
+  let negative = false;
+  const sign = source.charCodeAt(i);
+  if (sign === 45) {
+    negative = true;
+    i++;
+  } else if (sign === 43) {
+    i++;
+  }
+  let whole = 0;
+  let digits = 0;
+  let decimals = 0;
+  let afterPoint = false;
+  for (; i < to; i++) {
+    const c = source.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      if (++digits > 15) {
+        return Number(source.slice(from, to));
+      }
+      whole = whole * 10 + (c - 48);
+      if (afterPoint) {
+        decimals++;
+      }
+    } else if (c === 46 && !afterPoint) {
+      afterPoint = true;
+    } else {
+      return Number(source.slice(from, to));
+    }
+  }
+  if (digits === 0) {
+    return Number(source.slice(from, to));
+  }
+  const value = decimals === 0 ? whole : whole / (POWERS_OF_TEN[decimals] as number);
+  return negative ? -value : value;
+}
+
+const isBlank = (c: number): boolean => c === 32 || c === 10 || c === 13 || c === 9;
+
+/**
+ * Reads the `<vertex>` or `<triangle>` elements between `from` and `to` of
+ * `source`, one attribute at a time, without regular expressions or an XML
+ * tree. A name may have a namespace prefix, and values may be in single or
+ * double quotes. `use` is called for each attribute of each element, with
+ * the positions of the (local) name and of the value, and `done` after the
+ * last attribute of each element. Other elements are skipped.
+ */
+function walkElements(
+  source: string,
+  from: number,
+  to: number,
+  element: 'vertex' | 'triangle',
+  use: (nameFrom: number, nameTo: number, valueFrom: number, valueTo: number) => void,
+  done: () => void,
+): void {
+  let i = from;
+  for (;;) {
+    i = source.indexOf('<', i);
+    if (i < 0 || i >= to) {
+      return;
+    }
+    let n = i + 1;
+    const first = source.charCodeAt(n);
+    if (first === 47 || first === 33 || first === 63) {
+      // A closing tag, a comment, or a declaration.
+      i = n;
+      continue;
+    }
+    let local = n;
+    for (; n < to; n++) {
+      const c = source.charCodeAt(n);
+      if (isBlank(c) || c === 47 || c === 62) {
+        break;
+      }
+      if (c === 58) {
+        local = n + 1;
+      }
+    }
+    const wanted = source.startsWith(element, local) && n - local === element.length;
+    i = n;
+    // The attributes, up to the end of the tag. Values may hold a `>`.
+    for (;;) {
+      while (i < to && isBlank(source.charCodeAt(i))) {
+        i++;
+      }
+      const c = source.charCodeAt(i);
+      if (i >= to || c === 62) {
+        i++;
+        break;
+      }
+      if (c === 47) {
+        i++;
+        continue;
+      }
+      let attributeLocal = i;
+      let k = i;
+      for (; k < to; k++) {
+        const d = source.charCodeAt(k);
+        if (d === 61 || isBlank(d) || d === 62 || d === 47) {
+          break;
+        }
+        if (d === 58) {
+          attributeLocal = k + 1;
+        }
+      }
+      const attributeTo = k;
+      while (k < to && isBlank(source.charCodeAt(k))) {
+        k++;
+      }
+      if (source.charCodeAt(k) !== 61) {
+        // An attribute without a value. Not valid, so skip it.
+        i = Math.max(k, i + 1);
+        continue;
+      }
+      k++;
+      while (k < to && isBlank(source.charCodeAt(k))) {
+        k++;
+      }
+      const quote = source.charCodeAt(k);
+      if (quote !== 34 && quote !== 39) {
+        i = k + 1;
+        continue;
+      }
+      const valueFrom = k + 1;
+      const valueTo = source.indexOf(quote === 34 ? '"' : "'", valueFrom);
+      if (valueTo < 0 || valueTo > to) {
+        return;
+      }
+      if (wanted) {
+        use(attributeLocal, attributeTo, valueFrom, valueTo);
+      }
+      i = valueTo + 1;
+    }
+    if (wanted) {
+      done();
+    }
+  }
+}
+
+/** x, y, z of every vertex in `source` from `from` to `to`. A missing or broken number is NaN. */
+function readVertexList(source: string, from: number, to: number): Float64Array {
+  const out = new Doubles();
+  let x = NaN;
+  let y = NaN;
+  let z = NaN;
+  walkElements(
+    source,
+    from,
+    to,
+    'vertex',
+    (nameFrom, nameTo, valueFrom, valueTo) => {
+      if (nameTo - nameFrom === 1) {
+        const c = source.charCodeAt(nameFrom);
+        if (c === 120) {
+          x = readNumber(source, valueFrom, valueTo);
+        } else if (c === 121) {
+          y = readNumber(source, valueFrom, valueTo);
+        } else if (c === 122) {
+          z = readNumber(source, valueFrom, valueTo);
+        }
+      }
+    },
+    () => {
+      out.push(x);
+      out.push(y);
+      out.push(z);
+      x = NaN;
+      y = NaN;
+      z = NaN;
+    },
+  );
+  return out.toArray();
+}
+
+/** v1, v2, v3 (times 3) of every triangle in `source` from `from` to `to`, and the extra attributes some have. */
+function readTriangleList(source: string, from: number, to: number): TriangleData {
+  const out = new Doubles();
+  const paints = new Doubles();
+  const table = new PaintTable();
+  const extras: TriangleData['extras'] = new Map();
+  let paint = 0;
+  let v1 = NaN;
+  let v2 = NaN;
+  let v3 = NaN;
+  let extra: TriangleExtra | undefined;
+  walkElements(
+    source,
+    from,
+    to,
+    'triangle',
+    (nameFrom, nameTo, valueFrom, valueTo) => {
+      const length = nameTo - nameFrom;
+      if (length === 2) {
+        const letter = source.charCodeAt(nameFrom);
+        const digit = source.charCodeAt(nameFrom + 1);
+        if (letter === 118 && digit >= 49 && digit <= 51) {
+          const value = readNumber(source, valueFrom, valueTo) * 3;
+          if (digit === 49) {
+            v1 = value;
+          } else if (digit === 50) {
+            v2 = value;
+          } else {
+            v3 = value;
+          }
+        } else if (letter === 112 && digit === 49) {
+          extra ??= {};
+          extra.p1 = source.slice(valueFrom, valueTo);
+        }
+      } else if (length === 3 && source.startsWith('pid', nameFrom)) {
+        extra ??= {};
+        extra.pid = source.slice(valueFrom, valueTo);
+      } else if (length === 6 && source.startsWith('pindex', nameFrom)) {
+        extra ??= {};
+        extra.pindex = source.slice(valueFrom, valueTo);
+      } else if (length === 11 && source.startsWith('paint_color', nameFrom)) {
+        paint = table.add(source.slice(valueFrom, valueTo));
+      }
+    },
+    () => {
+      if (extra !== undefined) {
+        extras.set(out.length / 3, extra);
+        extra = undefined;
+      }
+      out.push(v1);
+      out.push(v2);
+      out.push(v3);
+      paints.push(paint);
+      paint = 0;
+      v1 = NaN;
+      v2 = NaN;
+      v3 = NaN;
+    },
+  );
+  return { corners: out.toArray(), extras, paints: paints.toArray(), paintCodes: table.codes };
+}
+
+const bytesOf = (literal: string): Uint8Array =>
+  Uint8Array.from(literal, (character) => character.charCodeAt(0));
+
+const VERTEX_START = bytesOf('<vertex x="');
+const VERTEX_Y = bytesOf('" y="');
+const VERTEX_Z = bytesOf('" z="');
+const VERTEX_END = bytesOf('"/>');
+const TRIANGLE_START = bytesOf('<triangle v1="');
+const TRIANGLE_V2 = bytesOf('" v2="');
+const TRIANGLE_V3 = bytesOf('" v3="');
+const TRIANGLE_PAINT = bytesOf('" paint_color="');
+
+/**
+ * Reads the usual way a slicer writes vertices and triangles, one element
+ * after the other with nothing but blanks between them, straight from the
+ * bytes. It is for speed only: whenever something is written in another way,
+ * `ok` turns false and the list is read again by `walkElements`, which
+ * understands everything.
+ */
+class PlainReader {
+  ok = true;
+  i: number;
+
+  constructor(
+    private readonly data: Uint8Array,
+    /** The same bytes as text, one character for each byte. */
+    private readonly source: string,
+    from: number,
+    private readonly to: number,
+  ) {
+    this.i = from;
+  }
+
+  /** Moves past blanks. False at the end of the list. */
+  more(): boolean {
+    const { data, to } = this;
+    let i = this.i;
+    while (i < to && isBlank(data[i] as number)) {
+      i++;
+    }
+    this.i = i;
+    return i < to;
+  }
+
+  /** Moves past `literal` if it is next, otherwise the reader is not ok. */
+  literal(literal: Uint8Array): boolean {
+    const { data } = this;
+    const i = this.i;
+    if (i + literal.length > this.to) {
+      this.ok = false;
+      return false;
+    }
+    for (let k = 0; k < literal.length; k++) {
+      if (data[i + k] !== literal[k]) {
+        this.ok = false;
+        return false;
+      }
+    }
+    this.i = i + literal.length;
+    return true;
+  }
+
+  /** True if `literal` is next. Nothing moves. */
+  peeks(literal: Uint8Array): boolean {
+    const { data } = this;
+    const i = this.i;
+    if (i + literal.length > this.to) {
+      return false;
+    }
+    for (let k = 0; k < literal.length; k++) {
+      if (data[i + k] !== literal[k]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** A number, up to the next quote. Anything that is not a plain number makes the reader not ok. */
+  number(): number {
+    const { data, to } = this;
+    const from = this.i;
+    let i = from;
+    let negative = false;
+    if (data[i] === 45) {
+      negative = true;
+      i++;
+    }
+    let whole = 0;
+    let digits = 0;
+    let decimals = 0;
+    let afterPoint = false;
+    for (; i < to; i++) {
+      const c = data[i] as number;
+      if (c >= 48 && c <= 57) {
+        digits++;
+        whole = whole * 10 + (c - 48);
+        if (afterPoint) {
+          decimals++;
+        }
+      } else if (c === 46 && !afterPoint) {
+        afterPoint = true;
+      } else if (c === 34) {
+        break;
+      } else {
+        // Something like `1.5e-05`. Rare, so it is left to `Number`.
+        const quote = this.source.indexOf('"', i);
+        if (quote < 0 || quote > to) {
+          this.ok = false;
+          return NaN;
+        }
+        this.i = quote;
+        return Number(this.source.slice(from, quote));
+      }
+    }
+    this.i = i;
+    if (digits === 0 || i >= to) {
+      this.ok = false;
+      return NaN;
+    }
+    if (digits > 15) {
+      return Number(this.source.slice(from, i));
+    }
+    const value = decimals === 0 ? whole : whole / (POWERS_OF_TEN[decimals] as number);
+    return negative ? -value : value;
+  }
+
+  /** The place in `table` of the text up to the next quote. */
+  paint(table: PaintTable): number {
+    const from = this.i;
+    const end = this.source.indexOf('"', from);
+    if (end < 0 || end > this.to) {
+      this.ok = false;
+      return 0;
+    }
+    this.i = end;
+    return table.addBytes(this.data, this.source, from, end);
+  }
+}
+
+function readPlainVertices(
+  data: Uint8Array,
+  source: string,
+  from: number,
+  to: number,
+): Float64Array | null {
+  const reader = new PlainReader(data, source, from, to);
+  const out = new Doubles();
+  while (reader.more()) {
+    reader.literal(VERTEX_START);
+    const x = reader.number();
+    reader.literal(VERTEX_Y);
+    const y = reader.number();
+    reader.literal(VERTEX_Z);
+    const z = reader.number();
+    reader.literal(VERTEX_END);
+    if (!reader.ok) {
+      return null;
+    }
+    out.push(x);
+    out.push(y);
+    out.push(z);
+  }
+  return out.toArray();
+}
+
+function readPlainTriangles(
+  data: Uint8Array,
+  source: string,
+  from: number,
+  to: number,
+): TriangleData | null {
+  const reader = new PlainReader(data, source, from, to);
+  const out = new Doubles();
+  const paints = new Doubles();
+  const table = new PaintTable();
+  while (reader.more()) {
+    reader.literal(TRIANGLE_START);
+    const v1 = reader.number() * 3;
+    reader.literal(TRIANGLE_V2);
+    const v2 = reader.number() * 3;
+    reader.literal(TRIANGLE_V3);
+    const v3 = reader.number() * 3;
+    let paint = 0;
+    if (reader.peeks(TRIANGLE_PAINT)) {
+      reader.literal(TRIANGLE_PAINT);
+      paint = reader.paint(table);
+    }
+    reader.literal(VERTEX_END);
+    if (!reader.ok) {
+      return null;
+    }
+    out.push(v1);
+    out.push(v2);
+    out.push(v3);
+    paints.push(paint);
+  }
+  return {
+    corners: out.toArray(),
+    extras: new Map(),
+    paints: paints.toArray(),
+    paintCodes: table.codes,
+  };
+}
+
+const isNameCharacter = (c: number): boolean =>
+  (c >= 48 && c <= 57) ||
+  (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) ||
+  c === 45 ||
+  c === 46 ||
+  c === 58 ||
+  c === 95;
+
+/**
+ * Takes every `<vertices>` and `<triangles>` list out of the text of a model
+ * file and reads it on its own, leaving a short stand-in element in the rest.
+ * Gives the rest, which is small, for the XML parser. `source` is the same
+ * bytes as `data`, as text with one character for each byte.
+ */
+function takeLists(
+  data: Uint8Array,
+  source: string,
+  vertices: Map<string, Float64Array>,
+  triangles: Map<string, TriangleData>,
+): string {
+  const pieces: string[] = [];
+  let copied = 0;
+  let lists = 0;
+  const next = { vertices: 0, triangles: 0 };
+  for (;;) {
+    // The nearest of the two names. A name only counts as an element: `<` or `<prefix:` before it.
+    let found = -1;
+    let name: 'vertices' | 'triangles' = 'vertices';
+    for (const candidate of ['vertices', 'triangles'] as const) {
+      let at = source.indexOf(candidate, Math.max(next[candidate], copied));
+      while (at >= 0) {
+        let tagFrom = at;
+        while (tagFrom > 0 && isNameCharacter(source.charCodeAt(tagFrom - 1))) {
+          tagFrom--;
+        }
+        const after = source.charCodeAt(at + candidate.length);
+        if (
+          tagFrom > 0 &&
+          source.charCodeAt(tagFrom - 1) === 60 &&
+          (isBlank(after) || after === 47 || after === 62)
+        ) {
+          break;
+        }
+        at = source.indexOf(candidate, at + 1);
+      }
+      next[candidate] = at < 0 ? source.length : at + 1;
+      if (at >= 0 && (found < 0 || at < found)) {
+        found = at;
+        name = candidate;
+      }
+    }
+    if (found < 0) {
+      break;
+    }
+    let tagFrom = found;
+    while (isNameCharacter(source.charCodeAt(tagFrom - 1))) {
+      tagFrom--;
+    }
+    const prefix = source.slice(tagFrom, found);
+    const tagTo = source.indexOf('>', found);
+    if (tagTo < 0) {
+      break;
+    }
+    let bodyFrom = tagTo + 1;
+    let bodyTo = bodyFrom;
+    let end = tagTo + 1;
+    if (source.charCodeAt(tagTo - 1) !== 47) {
+      const close = source.indexOf(`</${prefix}${name}`, bodyFrom);
+      const closeTo = close < 0 ? -1 : source.indexOf('>', close);
+      if (closeTo < 0) {
+        // Never closed. Leave it for the XML parser to say so.
+        continue;
+      }
+      bodyTo = close;
+      end = closeTo + 1;
+    } else {
+      bodyFrom = bodyTo;
+    }
+    const id = String(lists++);
+    if (name === 'vertices') {
+      vertices.set(
+        id,
+        readPlainVertices(data, source, bodyFrom, bodyTo) ??
+          readVertexList(source, bodyFrom, bodyTo),
+      );
+    } else {
+      triangles.set(
+        id,
+        readPlainTriangles(data, source, bodyFrom, bodyTo) ??
+          readTriangleList(source, bodyFrom, bodyTo),
+      );
+    }
+    // What is between the lists is real text, so it is decoded as such.
+    pieces.push(
+      text(data.subarray(copied, tagFrom - 1)),
+      `<${prefix}${name} ${LIST_ATTRIBUTE}="${id}"/>`,
+    );
+    copied = end;
+    next.vertices = end;
+    next.triangles = end;
+  }
+  pieces.push(text(data.subarray(copied)));
+  return pieces.join('');
 }
 
 function readModelFile(data: Uint8Array): ModelFile {
-  const model = asNode(asNode(xml.parse(text(data)))?.['model']);
+  // The lists of vertices and triangles are taken out of the text first and
+  // read on their own, so the XML parser only sees the small rest.
+  const vertices = new Map<string, Float64Array>();
+  const triangles = new Map<string, TriangleData>();
+  const rest = takeLists(data, latin1(data), vertices, triangles);
+  const model = asNode(asNode(xml.parse(rest))?.['model']);
   const resources = asNode(model?.['resources']);
   const objects = new Map<string, Node>();
   for (const object of asList(resources?.['object'])) {
@@ -131,7 +774,7 @@ function readModelFile(data: Uint8Array): ModelFile {
     }
   }
   const items = asList(asNode(model?.['build'])?.['item']);
-  return { objects, colors, items };
+  return { objects, colors, items, vertices, triangles };
 }
 
 /**
@@ -245,6 +888,73 @@ export function hasSlicerColors(
 }
 
 /**
+ * The triangles found so far, in typed arrays that grow as needed. (Pushing
+ * every number into ordinary arrays was slow for models with many triangles.)
+ */
+class TriangleBuffer {
+  private positions = new Float32Array(9 * 1024);
+  private colors = new Uint8Array(3 * 1024);
+  private count = 0;
+
+  private room(): void {
+    if ((this.count + 1) * 9 > this.positions.length) {
+      const positions = new Float32Array(this.positions.length * 2);
+      positions.set(this.positions);
+      this.positions = positions;
+      const colors = new Uint8Array(this.colors.length * 2);
+      colors.set(this.colors);
+      this.colors = colors;
+    }
+  }
+
+  /** A triangle whose corners are at these positions (already times 3) of `coordinates`. */
+  add(
+    coordinates: Float64Array,
+    c0: number,
+    c1: number,
+    c2: number,
+    color: readonly number[],
+  ): void {
+    this.room();
+    const at = this.count * 9;
+    for (let k = 0; k < 3; k++) {
+      this.positions[at + k] = coordinates[c0 + k] as number;
+      this.positions[at + 3 + k] = coordinates[c1 + k] as number;
+      this.positions[at + 6 + k] = coordinates[c2 + k] as number;
+    }
+    this.setColor(color);
+  }
+
+  /** A triangle given as its three corners. */
+  addCorners(corners: readonly [Vec3, Vec3, Vec3], color: readonly number[]): void {
+    this.room();
+    const at = this.count * 9;
+    for (let corner = 0; corner < 3; corner++) {
+      const point = corners[corner] as Vec3;
+      for (let k = 0; k < 3; k++) {
+        this.positions[at + corner * 3 + k] = point[k] as number;
+      }
+    }
+    this.setColor(color);
+  }
+
+  private setColor(color: readonly number[]): void {
+    const at = this.count * 3;
+    this.colors[at] = color[0] as number;
+    this.colors[at + 1] = color[1] as number;
+    this.colors[at + 2] = color[2] as number;
+    this.count++;
+  }
+
+  toMesh(): Mesh {
+    return {
+      positions: this.positions.subarray(0, this.count * 9),
+      colors: this.colors.subarray(0, this.count * 3),
+    };
+  }
+}
+
+/**
  * Reads the shape of a 3MF from the files inside it (`needed3mfFile` names
  * the ones that are needed): every item of the build, with its position and
  * its colors. Parts that are kept in other files of the 3MF (as slicers do)
@@ -289,8 +999,7 @@ export function parse3mfFiles(files: ReadonlyMap<string, Uint8Array>): Mesh {
     throw new MeshError('the 3MF has no model');
   }
 
-  const positions: number[] = [];
-  const colors: number[] = [];
+  const out = new TriangleBuffer();
 
   const addObject = (
     file: ModelFile,
@@ -307,20 +1016,25 @@ export function parse3mfFiles(files: ReadonlyMap<string, Uint8Array>): Mesh {
     }
     const mesh = asNode(object['mesh']);
     if (mesh !== undefined) {
-      const vertices = asList(asNode(mesh['vertices'])?.['vertex']);
-      const coordinates = new Float64Array(vertices.length * 3);
+      const listOf = (name: string): string | undefined => {
+        const list = asNode(mesh[name]);
+        return list === undefined ? undefined : attr(list, LIST_ATTRIBUTE);
+      };
+      const raw = file.vertices.get(listOf('vertices') ?? '') ?? new Float64Array(0);
+      const triangleData = file.triangles.get(listOf('triangles') ?? '');
+      const coordinates = new Float64Array(raw.length);
       const m = matrix as number[];
-      vertices.forEach((vertex, i) => {
-        const x = Number(attr(vertex, 'x'));
-        const y = Number(attr(vertex, 'y'));
-        const z = Number(attr(vertex, 'z'));
-        coordinates[i * 3] =
+      for (let i = 0; i + 2 < raw.length; i += 3) {
+        const x = raw[i] as number;
+        const y = raw[i + 1] as number;
+        const z = raw[i + 2] as number;
+        coordinates[i] =
           x * (m[0] as number) + y * (m[3] as number) + z * (m[6] as number) + (m[9] as number);
-        coordinates[i * 3 + 1] =
+        coordinates[i + 1] =
           x * (m[1] as number) + y * (m[4] as number) + z * (m[7] as number) + (m[10] as number);
-        coordinates[i * 3 + 2] =
+        coordinates[i + 2] =
           x * (m[2] as number) + y * (m[5] as number) + z * (m[8] as number) + (m[11] as number);
-      });
+      }
       // The color of the filament a slicer prints this object or part with.
       const settings = slicer.objects.get(owner?.object ?? id);
       const filament =
@@ -329,41 +1043,83 @@ export function parse3mfFiles(files: ReadonlyMap<string, Uint8Array>): Mesh {
       const slicerColor = filament === undefined ? null : (slicer.filaments[filament - 1] ?? null);
       const objectGroup = attr(object, 'pid');
       const objectIndex = Number(attr(object, 'pindex') ?? 0);
-      const addTriangle = (p0: Vec3, p1: Vec3, p2: Vec3, color: readonly number[]): void => {
-        positions.push(...p0, ...p1, ...p2);
-        colors.push(color[0] as number, color[1] as number, color[2] as number);
+      const corners = triangleData?.corners ?? new Float64Array(0);
+      const paints = triangleData?.paints;
+      const paintCodes = triangleData?.paintCodes ?? [];
+      const extras = triangleData?.extras;
+      // The color of a triangle with nothing of its own, worked out once.
+      const plainColor =
+        (objectGroup === undefined ? null : file.colors.get(objectGroup)?.[objectIndex]) ??
+        slicerColor ??
+        DEFAULT_COLOR;
+      // What a paint code makes of a triangle: -1 broken, -2 split into pieces, otherwise one filament for all of it.
+      const wholeStates = new Map<number, number>();
+      const wholeState = (place: number): number => {
+        let state = wholeStates.get(place);
+        if (state === undefined) {
+          const pieces = decodePaint(paintCodes[place] as string, [0, 0, 0], [1, 0, 0], [0, 1, 0]);
+          state =
+            pieces === null
+              ? -1
+              : pieces.length === 1
+                ? (pieces[0] as { state: number }).state
+                : -2;
+          wholeStates.set(place, state);
+        }
+        return state;
       };
-      for (const triangle of asList(asNode(mesh['triangles'])?.['triangle'])) {
-        const corners = [attr(triangle, 'v1'), attr(triangle, 'v2'), attr(triangle, 'v3')].map(
-          (text) => Number(text) * 3,
-        );
-        if (corners.some((c) => !(c >= 0) || c + 2 >= coordinates.length)) {
+      for (let t = 0; t * 3 < corners.length; t++) {
+        const c0 = corners[t * 3] as number;
+        const c1 = corners[t * 3 + 1] as number;
+        const c2 = corners[t * 3 + 2] as number;
+        const limit = coordinates.length;
+        if (
+          !(c0 >= 0) ||
+          c0 + 2 >= limit ||
+          !(c1 >= 0) ||
+          c1 + 2 >= limit ||
+          !(c2 >= 0) ||
+          c2 + 2 >= limit
+        ) {
           continue;
         }
-        const [p0, p1, p2] = corners.map((c): Vec3 => [
-          coordinates[c] as number,
-          coordinates[c + 1] as number,
-          coordinates[c + 2] as number,
-        ]) as [Vec3, Vec3, Vec3];
-        const group = attr(triangle, 'pid') ?? objectGroup;
-        const index = Number(attr(triangle, 'p1') ?? attr(triangle, 'pindex') ?? objectIndex);
-        // The colors of the 3MF itself come first, then those of the slicer.
-        const color =
-          (group === undefined ? null : file.colors.get(group)?.[index]) ??
-          slicerColor ??
-          DEFAULT_COLOR;
+        const extra = extras === undefined || extras.size === 0 ? undefined : extras.get(t);
+        let color = plainColor;
+        if (extra !== undefined) {
+          const group = extra.pid ?? objectGroup;
+          const index = Number(extra.p1 ?? extra.pindex ?? objectIndex);
+          // The colors of the 3MF itself come first, then those of the slicer.
+          color =
+            (group === undefined ? null : file.colors.get(group)?.[index]) ??
+            slicerColor ??
+            DEFAULT_COLOR;
+        }
         // Parts of a triangle can be painted with other filaments.
-        const paint = attr(triangle, 'paint_color');
-        const pieces =
-          paint === undefined || slicer.filaments.length === 0
-            ? null
-            : decodePaint(paint, p0, p1, p2);
-        if (pieces === null) {
-          addTriangle(p0, p1, p2, color);
+        const place = paints === undefined ? 0 : (paints[t] as number);
+        if (place === 0 || slicer.filaments.length === 0) {
+          out.add(coordinates, c0, c1, c2, color);
+          continue;
+        }
+        const whole = wholeState(place);
+        if (whole === -1) {
+          out.add(coordinates, c0, c1, c2, color);
+        } else if (whole >= 0) {
+          const painted = whole === 0 ? null : slicer.filaments[whole - 1];
+          out.add(coordinates, c0, c1, c2, painted ?? color);
         } else {
-          for (const piece of pieces) {
-            const painted = piece.state === 0 ? null : slicer.filaments[piece.state - 1];
-            addTriangle(...piece.corners, painted ?? color);
+          const pieces = decodePaint(
+            paintCodes[place] as string,
+            [coordinates[c0], coordinates[c0 + 1], coordinates[c0 + 2]] as Vec3,
+            [coordinates[c1], coordinates[c1 + 1], coordinates[c1 + 2]] as Vec3,
+            [coordinates[c2], coordinates[c2 + 1], coordinates[c2 + 2]] as Vec3,
+          );
+          if (pieces === null) {
+            out.add(coordinates, c0, c1, c2, color);
+          } else {
+            for (const piece of pieces) {
+              const painted = piece.state === 0 ? null : slicer.filaments[piece.state - 1];
+              out.addCorners(piece.corners, painted ?? color);
+            }
           }
         }
       }
@@ -400,5 +1156,5 @@ export function parse3mfFiles(files: ReadonlyMap<string, Uint8Array>): Mesh {
     }
   }
 
-  return finishMesh({ positions: Float32Array.from(positions), colors: Uint8Array.from(colors) });
+  return finishMesh(out.toMesh());
 }

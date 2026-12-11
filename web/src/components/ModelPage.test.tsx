@@ -141,6 +141,7 @@ describe('the preview on the model page', () => {
   it('switches to another file when its name is selected', async () => {
     show([file(1, 'cone.stl'), file(2, 'cone.obj')]);
     await screen.findByText('Viewing cone.stl');
+    await waitFor(() => expect(createViewerScene).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole('button', { name: 'cone.obj' }));
 
@@ -591,6 +592,7 @@ describe('the pieces of a zip', () => {
       );
       show([zip(pieces)]);
       await screen.findByText('Viewing a.stl');
+      await waitFor(() => expect(createViewerScene).toHaveBeenCalledTimes(1));
       fireEvent.click(screen.getByRole('button', { name: 'puzzle.zip' }));
 
       const alert = await screen.findByRole('alert');
