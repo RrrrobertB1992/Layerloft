@@ -9,6 +9,7 @@ import {
   type Model,
   type ModelsResponse,
   type ModelTagsResponse,
+  type NotesResponse,
   type RemoveTagResponse,
   type Tag,
   type TagsResponse,
@@ -56,6 +57,10 @@ export interface LibraryApi {
   addModelTag(modelId: number, name: string): Promise<Tag[]>;
   /** Takes a tag off a model. Gives the model's tags. */
   removeModelTag(modelId: number, tagId: number): Promise<Tag[]>;
+  /** The note of a model. An empty string means none. */
+  getNotes(modelId: number): Promise<string>;
+  /** Saves the note of a model, replacing the old one. Gives the note as stored. */
+  setNotes(modelId: number, notes: string): Promise<string>;
   /** Where the bytes of a model file can be loaded from, for the 3D preview. */
   fileUrl(file: ModelFile): string;
   /** Where the bytes of one model file inside a zip can be loaded from. */
@@ -148,6 +153,16 @@ export const httpApi: LibraryApi = {
       method: 'DELETE',
     });
     return body.tags;
+  },
+  async getNotes(modelId) {
+    return (await request<NotesResponse>(`/api/models/${modelId}/notes`)).notes;
+  },
+  async setNotes(modelId, notes) {
+    const body = await request<NotesResponse>(
+      `/api/models/${modelId}/notes`,
+      jsonBody('PUT', { notes }),
+    );
+    return body.notes;
   },
   fileUrl(file) {
     return `/api/files/${file.id}/content`;

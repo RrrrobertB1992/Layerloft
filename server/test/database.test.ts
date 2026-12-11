@@ -117,6 +117,7 @@ describe('migration 3 (model files)', () => {
         first_seen_at: 'first',
         last_seen_at: 'last',
         missing_since: null,
+        notes: '',
       },
       {
         id: 9,
@@ -126,6 +127,7 @@ describe('migration 3 (model files)', () => {
         first_seen_at: 'first',
         last_seen_at: 'last',
         missing_since: 'gone-at',
+        notes: '',
       },
     ]);
     expect(raw.prepare('SELECT * FROM model_files ORDER BY id').all()).toEqual([

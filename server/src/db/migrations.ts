@@ -118,4 +118,10 @@ export const migrations: readonly string[] = [
 
   CREATE INDEX model_tags_tag ON model_tags (tag_id);
   `,
+
+  // 6: a note on each model, in the person's own words. An empty note means
+  // none. Like tags, it is Layerloft's own data and never written to a file.
+  `
+  ALTER TABLE models ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+  `,
 ];

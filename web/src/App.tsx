@@ -12,6 +12,7 @@ import { EmptyState, type EmptyKind } from './components/EmptyState';
 import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
 import { ModelPage, type TagEditing } from './components/ModelPage';
+import type { NotesEditing } from './components/NotesEditor';
 import { ModelTable } from './components/ModelTable';
 import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
@@ -234,6 +235,21 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
     await refresh();
   }
 
+  function notesEditingFor(model: Model | undefined): NotesEditing | undefined {
+    if (demo || model === undefined || model.source === 'sample') {
+      return undefined;
+    }
+    return {
+      load: () => api.getNotes(model.id),
+      save: async (text) => {
+        const stored = await api.setNotes(model.id, text);
+        // So the note icon on the cards is right.
+        await refresh();
+        return stored;
+      },
+    };
+  }
+
   function tagEditingFor(model: Model | undefined): TagEditing | undefined {
     // Samples are not stored in the library, so they can't be tagged. The demo has no server.
     if (demo || model === undefined || model.source === 'sample') {
@@ -331,6 +347,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
         <ModelPage
           model={[...models, ...samples].find((candidate) => candidate.id === route.id)}
           tagEditing={tagEditingFor(
+            [...models, ...samples].find((candidate) => candidate.id === route.id),
+          )}
+          notesEditing={notesEditingFor(
             [...models, ...samples].find((candidate) => candidate.id === route.id),
           )}
           fileUrl={api.fileUrl}

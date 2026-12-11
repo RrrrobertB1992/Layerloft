@@ -1,6 +1,7 @@
 import type { Model } from '@layerloft/shared';
 import { fileTypeLabel, formatBytes, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
+import { NoteIcon } from './NoteIcon';
 import { SampleBadge } from './SampleBadge';
 import { TagList } from './TagList';
 
@@ -28,6 +29,7 @@ export function ModelTable({ models }: { models: Model[] }) {
                   <a className="row-link" href={`#/model/${model.id}`}>
                     {model.name}
                   </a>
+                  {model.hasNotes && <NoteIcon />}
                   {model.source === 'sample' && <SampleBadge />}
                 </th>
                 <td>{fileTypeLabel(model.name)}</td>

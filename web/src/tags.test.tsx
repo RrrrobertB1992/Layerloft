@@ -35,6 +35,7 @@ function model(id: number, name: string, tags: Tag[] = [], extra: Partial<Model>
       },
     ],
     tags,
+    hasNotes: false,
     ...extra,
   };
 }
@@ -58,6 +59,8 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     removeFolder: vi.fn(),
     browse: vi.fn(),
     setFolderAutoScan: vi.fn(),
+    getNotes: vi.fn().mockResolvedValue(''),
+    setNotes: vi.fn(),
     listTags: vi.fn().mockResolvedValue(tagSummaries),
     createTag: vi.fn(),
     renameTag: vi.fn(),

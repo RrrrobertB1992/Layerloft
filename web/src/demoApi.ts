@@ -39,6 +39,8 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     removeFolder: unavailable,
     browse: unavailable,
     setFolderAutoScan: unavailable,
+    getNotes: unavailable,
+    setNotes: unavailable,
     listTags: () => Promise.resolve([]),
     createTag: unavailable,
     renameTag: unavailable,

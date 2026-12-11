@@ -48,6 +48,7 @@ function model(files: ModelFile[]): Model {
     missingSince: null,
     files,
     tags: [],
+    hasNotes: false,
   };
 }
 
