@@ -36,6 +36,34 @@ export function isUsablePng(data: Buffer): boolean {
   return width >= MIN_SIDE && width <= MAX_SIDE && height >= MIN_SIDE && height <= MAX_SIDE;
 }
 
+/** The type of a picture, read from its first bytes, or null if it is not a PNG, JPEG, or WebP. */
+export function pictureType(data: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' | null {
+  if (data.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return 'image/png';
+  }
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    data.length >= 12 &&
+    data.toString('latin1', 0, 4) === 'RIFF' &&
+    data.toString('latin1', 8, 12) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+/**
+ * True if the bytes are a picture a zip may use as its thumbnail: a PNG of a
+ * sensible size (see `isUsablePng`), a JPEG, or a WebP. Only the start of the
+ * picture is looked at.
+ */
+export function isUsablePicture(data: Buffer): boolean {
+  const type = pictureType(data);
+  return type === 'image/png' ? isUsablePng(data) : type !== null;
+}
+
 /** The file that `_rels/.rels` names as the preview picture of the package, without a leading slash. */
 function pictureName(rels: Buffer): string | null {
   const parsed = relationships.parse(rels) as Record<string, unknown>;
