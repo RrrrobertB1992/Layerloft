@@ -10,13 +10,13 @@ export const SIZE_LABELS: Record<SizeId, string> = {
   huge: 'Huge',
 };
 
-/** How wide a card of the library grid is at least, in rem (1 rem = 16 px). */
-export const GRID_CARD_REM: Record<SizeId, number> = {
-  tiny: 7,
-  small: 10,
-  medium: 13,
-  large: 17,
-  huge: 22,
+/** How many cards the library grid puts in a row, on a wide enough page. */
+export const GRID_COLUMNS: Record<SizeId, number> = {
+  tiny: 10,
+  small: 7,
+  medium: 5,
+  large: 3,
+  huge: 2,
 };
 
 /**

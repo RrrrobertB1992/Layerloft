@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DETAIL_REM,
-  GRID_CARD_REM,
+  GRID_COLUMNS,
   isSizeId,
   loadDetailSize,
   loadGridSize,
@@ -15,7 +15,8 @@ afterEach(() => window.localStorage.clear());
 describe('thumbnail sizes', () => {
   it('has five named steps that only get bigger', () => {
     expect(SIZE_IDS).toEqual(['tiny', 'small', 'medium', 'large', 'huge']);
-    const grid = SIZE_IDS.map((id) => GRID_CARD_REM[id]);
+    // The bigger the step, the fewer cards in a row.
+    const grid = SIZE_IDS.map((id) => GRID_COLUMNS[id]).reverse();
     const picture = SIZE_IDS.map((id) => DETAIL_REM[id].picture);
     const piece = SIZE_IDS.map((id) => DETAIL_REM[id].piece);
     for (const steps of [grid, picture, piece]) {
@@ -26,7 +27,7 @@ describe('thumbnail sizes', () => {
 
   it('keeps today’s sizes as the defaults', () => {
     expect(loadGridSize()).toBe('small');
-    expect(GRID_CARD_REM.small).toBe(10);
+    expect(GRID_COLUMNS.small).toBe(7);
     expect(loadDetailSize()).toBe('tiny');
     expect(DETAIL_REM.tiny).toEqual({ picture: 5.5, piece: 2.5 });
   });

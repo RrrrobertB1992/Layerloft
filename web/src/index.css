@@ -254,12 +254,21 @@ button:disabled {
   margin: 0;
   padding: 0;
   display: grid;
-  /* Cards are exactly the chosen width, so each step looks different. They only get narrower if the page is. */
+  /*
+   * The chosen number of cards in a row, which share the width. On a page too
+   * narrow for that, the cards stop at 6rem and fewer fit in a row. The 1px
+   * keeps rounding from dropping a column.
+   */
   grid-template-columns: repeat(
     auto-fill,
-    minmax(min(var(--grid-card, 10rem), 100%), var(--grid-card, 10rem))
+    minmax(
+      max(
+        6rem,
+        calc((100% - (var(--grid-columns, 7) - 1) * 0.75rem) / var(--grid-columns, 7) - 1px)
+      ),
+      1fr
+    )
   );
-  justify-content: start;
   gap: 0.75rem;
 }
 

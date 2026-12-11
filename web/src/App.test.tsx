@@ -167,14 +167,14 @@ describe('library view', () => {
     const grid = () => document.querySelector('ul.grid') as HTMLElement;
     const slider = screen.getByRole('slider', { name: 'Thumbnail size' });
     expect(slider.getAttribute('aria-valuetext')).toBe('Small');
-    expect(grid().style.getPropertyValue('--grid-card')).toBe('10rem');
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('7');
 
     fireEvent.change(slider, { target: { value: '4' } });
 
     expect(slider.getAttribute('aria-valuetext')).toBe('Huge');
-    expect(grid().style.getPropertyValue('--grid-card')).toBe('22rem');
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('2');
     fireEvent.change(slider, { target: { value: '0' } });
-    expect(grid().style.getPropertyValue('--grid-card')).toBe('7rem');
+    expect(grid().style.getPropertyValue('--grid-columns')).toBe('10');
 
     first.unmount();
     render(<App api={fakeApi()} />);
