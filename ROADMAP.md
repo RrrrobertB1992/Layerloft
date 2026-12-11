@@ -130,7 +130,7 @@ The rest can be done in any order.
   - [x] STL
   - [x] OBJ
   - [x] 3MF, with the colors and materials of the standard format. Not yet checked with slicer project files (Bambu Studio, OrcaSlicer), whose painted colors use their own extras.
-  - [ ] Show the filament colors of slicer 3MF files (OrcaSlicer, Bambu Studio) in the viewer. The thumbnails already do, painted colors too. The viewer shows them in plain white.
+  - [x] Show the filament colors of slicer 3MF files (OrcaSlicer, Bambu Studio) in the viewer, painted colors too, like the thumbnails. Modifiers and other shapes that only change how it is printed are left out. A Colors button above the viewer turns the colors off and on, and is remembered in the browser. The 3MF reading code is shared with the thumbnails (in the shared package), so both always agree.
   - [ ] STEP (harder, needs a converter)
   - [x] Orbit, zoom, pan, reset view
 - [~] Thumbnails

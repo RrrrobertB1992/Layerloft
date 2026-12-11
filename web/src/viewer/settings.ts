@@ -49,3 +49,22 @@ export function savePreviewSettings(settings: PreviewSettings): void {
     // The setting still applies until the page is closed.
   }
 }
+
+const COLORS_KEY = 'layerloft.slicerColors';
+
+/** Whether the viewer shows the colors of slicer files. On unless it was turned off. */
+export function loadSlicerColorsOn(): boolean {
+  try {
+    return window.localStorage.getItem(COLORS_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveSlicerColorsOn(on: boolean): void {
+  try {
+    window.localStorage.setItem(COLORS_KEY, String(on));
+  } catch {
+    // The choice still applies until the page is closed.
+  }
+}

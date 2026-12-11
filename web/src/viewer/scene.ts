@@ -13,6 +13,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 export interface ViewerScene {
   /** Goes back to the starting view. */
   reset(): void;
+  /** Draws again, after something about the object changed. */
+  redraw(): void;
   /** Stops listening and frees the graphics memory. */
   dispose(): void;
 }
@@ -80,6 +82,7 @@ export function createViewerScene(container: HTMLElement, object: Object3D): Vie
     reset() {
       controls.reset();
     },
+    redraw: render,
     dispose() {
       observer?.disconnect();
       controls.dispose();

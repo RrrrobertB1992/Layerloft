@@ -4,6 +4,8 @@ import type { ViewableFormat } from '../viewer/formats';
 import { loadModelObject } from '../viewer/loadModel';
 import { buildPlate } from '../viewer/plate';
 import { createViewerScene, type ViewerScene } from '../viewer/scene';
+import { loadSlicerColorsOn, saveSlicerColorsOn } from '../viewer/settings';
+import { hasSlicerObject, showSlicerColors } from '../viewer/slicerMesh';
 
 export interface ViewerSource {
   name: string;
@@ -28,6 +30,10 @@ export default function ModelViewer({
   const sceneRef = useRef<ViewerScene | null>(null);
   const sourcesKey = sources.map((source) => source.url).join('\n');
   const [state, setState] = useState<ViewerState>({ kind: 'loading' });
+  // The object that is shown, and whether it has the colors of a slicer file.
+  const shownRef = useRef<Object3D | null>(null);
+  const [hasColors, setHasColors] = useState(false);
+  const [colorsOn, setColorsOn] = useState(loadSlicerColorsOn);
 
   useEffect(() => {
     const container = canvasRef.current;
@@ -36,6 +42,7 @@ export default function ModelViewer({
     }
     const controller = new AbortController();
     setState({ kind: 'loading' });
+    setHasColors(false);
 
     const loading = Promise.all(
       sources.map((source) =>
@@ -55,7 +62,10 @@ export default function ModelViewer({
         }
         try {
           const shown = sources.length > 1 ? buildPlate(objects) : (objects[0] as Object3D);
+          showSlicerColors(shown, loadSlicerColorsOn());
+          shownRef.current = shown;
           sceneRef.current = createViewerScene(container, shown);
+          setHasColors(hasSlicerObject(shown));
           setState({ kind: 'ready' });
         } catch {
           setState({ kind: 'error', message: 'This browser can’t show 3D previews.' });
@@ -74,6 +84,7 @@ export default function ModelViewer({
       controller.abort();
       sceneRef.current?.dispose();
       sceneRef.current = null;
+      shownRef.current = null;
     };
     // `sources` is rebuilt on every render; the page remounts this for each choice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,13 +94,32 @@ export default function ModelViewer({
     <div className="viewer">
       <div className="viewer-bar">
         <span className="viewer-label">Viewing {label}</span>
-        <button
-          type="button"
-          disabled={state.kind !== 'ready'}
-          onClick={() => sceneRef.current?.reset()}
-        >
-          Reset view
-        </button>
+        <span className="viewer-actions">
+          {hasColors && (
+            <button
+              type="button"
+              aria-pressed={colorsOn}
+              onClick={() => {
+                const next = !colorsOn;
+                setColorsOn(next);
+                saveSlicerColorsOn(next);
+                if (shownRef.current !== null) {
+                  showSlicerColors(shownRef.current, next);
+                }
+                sceneRef.current?.redraw();
+              }}
+            >
+              Colors
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={state.kind !== 'ready'}
+            onClick={() => sceneRef.current?.reset()}
+          >
+            Reset view
+          </button>
+        </span>
       </div>
       <div className="viewer-stage">
         <div

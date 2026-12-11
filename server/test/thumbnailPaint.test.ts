@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodePaint, type Vec3 } from '../src/thumbnails/paintColor.js';
+import { decodePaint, type Vec3 } from '@layerloft/shared/threeMf';
 
 const A: Vec3 = [0, 0, 0];
 const B: Vec3 = [8, 0, 0];
