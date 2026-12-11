@@ -92,12 +92,8 @@ import {
   siblingReader,
   zipReader,
 } from './thumbnails/materials.js';
-import {
-  generateThumbnails,
-  isThumbnailHash,
-  thumbnailPath,
-  type ThumbnailTarget,
-} from './thumbnails/generate.js';
+import { generateThumbnails, thumbnailPath, type ThumbnailTarget } from './thumbnails/generate.js';
+import { moveOldThumbnails, type KnownFile } from './thumbnails/moveOld.js';
 
 export interface ServerOptions {
   /** The library database. The server closes it when the server closes. */
@@ -119,16 +115,21 @@ export interface ServerOptions {
   /** The biggest piece of a zip that is served. Default 200 MB. */
   maxPartBytes?: number;
   /**
-   * Where thumbnails are kept, outside the model folders. They are drawn
-   * after each scan. Without it there are no thumbnails.
+   * Where thumbnails were kept before they moved into the folder of each
+   * file (`filesDir`), all in one flat folder. Thumbnails of models in the
+   * library are moved into the new layout, and the folder is removed when
+   * it is empty.
    */
-  thumbnailsDir?: string;
+  oldThumbnailsDir?: string;
   /** The biggest model that gets a thumbnail. Default 50 MB. */
   thumbnailMaxBytes?: number;
   /**
-   * Where project pictures from 3MF files are kept after they are first shown,
-   * outside the model folders, in a folder for each file (see
-   * `cachedPicturePath`). Without it they are unpacked again every time.
+   * Where Layerloft keeps what it makes for each file, outside the model
+   * folders, in a folder for each file (see `thumbnailFolder` and
+   * `cachedPicturePath`): its thumbnail, which is drawn after each scan, and
+   * the project pictures from 3MF files, kept after they are first shown.
+   * Without it there are no thumbnails, and pictures are unpacked again every
+   * time.
    */
   filesDir?: string;
 }
@@ -211,7 +212,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
 
   /** Draws the thumbnails that are missing, in the background. One run at a time. */
   async function drawThumbnails(): Promise<void> {
-    const dir = options.thumbnailsDir;
+    const dir = options.filesDir;
     if (dir === undefined || closing) {
       return;
     }
@@ -221,6 +222,22 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
     drawingThumbnails = true;
     try {
+      // Before drawing, so a thumbnail that was already drawn is not drawn again. This
+      // runs every time, because the library may not be in the database yet at startup,
+      // and it costs nothing once the old folder is gone.
+      if (options.oldThumbnailsDir !== undefined) {
+        const oldDir = options.oldThumbnailsDir;
+        const known: KnownFile[] = [];
+        for (const model of listModels(db)) {
+          known.push(...model.files);
+        }
+        for (const sample of await sampleList()) {
+          known.push(...sample.files);
+        }
+        if ((await moveOldThumbnails(oldDir, dir, known)) > 0) {
+          notifyChanged();
+        }
+      }
       do {
         drawAgain = false;
         const targets: ThumbnailTarget[] = [];
@@ -1180,27 +1197,43 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     },
   );
 
+  async function sendThumbnail(key: string, reply: FastifyReply): Promise<FastifyReply> {
+    // Only hashes pick the file, so nothing else on disk can be asked for.
+    const file = options.filesDir === undefined ? null : thumbnailPath(options.filesDir, key);
+    if (file === null) {
+      return reply.code(404).send({ error: 'no thumbnail' });
+    }
+    try {
+      const data = await readFile(file);
+      return reply
+        .header('Content-Type', 'image/png')
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('ETag', `"${key}"`)
+        .header('Cache-Control', 'no-cache')
+        .send(data);
+    } catch {
+      return reply.code(404).send({ error: 'no thumbnail' });
+    }
+  }
+
   app.get<{ Params: { hash: string } }>(
     '/api/thumbnails/:hash',
     { schema: { params: { type: 'object', properties: { hash: { type: 'string' } } } } },
-    async (request, reply) => {
-      const { hash } = request.params;
-      if (options.thumbnailsDir === undefined || !isThumbnailHash(hash)) {
-        return reply.code(404).send({ error: 'no thumbnail' });
-      }
-      try {
-        // Only a file hash picks the file, so nothing else on disk can be asked for.
-        const data = await readFile(thumbnailPath(options.thumbnailsDir, hash));
-        return reply
-          .header('Content-Type', 'image/png')
-          .header('X-Content-Type-Options', 'nosniff')
-          .header('ETag', `"${hash}"`)
-          .header('Cache-Control', 'no-cache')
-          .send(data);
-      } catch {
-        return reply.code(404).send({ error: 'no thumbnail' });
-      }
+    (request, reply) => sendThumbnail(request.params.hash, reply),
+  );
+
+  // A piece of a zip: the hash of the zip, then the hash of the name of the piece.
+  app.get<{ Params: { hash: string; piece: string } }>(
+    '/api/thumbnails/:hash/:piece',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          properties: { hash: { type: 'string' }, piece: { type: 'string' } },
+        },
+      },
     },
+    (request, reply) => sendThumbnail(`${request.params.hash}/${request.params.piece}`, reply),
   );
 
   app.get('/api/samples', async (): Promise<SamplesResponse> => {

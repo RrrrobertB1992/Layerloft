@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ModelPartInfo } from '@layerloft/shared';
+import { isThumbnailKey, thumbnailFolder, type ModelPartInfo } from '@layerloft/shared';
 import { openZipModelEntry } from '../library/zip.js';
 import { readEmbeddedPicture } from './embedded.js';
 import { MeshError, parseObj, parseStl, type Mesh } from './mesh.js';
@@ -12,7 +12,7 @@ import {
   zipReader,
   type MaterialReader,
 } from './materials.js';
-import { pieceThumbnailHash } from './pieceHash.js';
+import { pieceThumbnailKey } from './pieceHash.js';
 import { renderMeshes } from './render.js';
 import { parse3mf } from './threeMf.js';
 
@@ -54,13 +54,26 @@ export interface ThumbnailOptions {
   onError?: (message: string) => void;
 }
 
-const HASH = /^[0-9a-f]{64}$/;
+/** The folder of a thumbnail inside `root`, or null if `key` is not a thumbnail name. */
+function folderOf(root: string, key: string): string | null {
+  const folder = thumbnailFolder(key);
+  return folder === null ? null : path.join(root, ...folder.split('/'));
+}
 
-/** True for something that can be the name of a thumbnail. */
-export const isThumbnailHash = (text: string): boolean => HASH.test(text);
+/**
+ * Where a thumbnail is, in the folder of its file (see `thumbnailFolder`):
+ * `<root>/<aa>/<hash>/thumbnail.png`. Null if `key` is not a thumbnail name.
+ */
+export function thumbnailPath(root: string, key: string): string | null {
+  const folder = folderOf(root, key);
+  return folder === null ? null : path.join(folder, 'thumbnail.png');
+}
 
-export const thumbnailPath = (dir: string, hash: string): string => path.join(dir, `${hash}.png`);
-const failedPath = (dir: string, hash: string): string => path.join(dir, `${hash}.failed`);
+/** The note that a file could not be drawn, next to where its thumbnail would be. */
+export function failedPath(root: string, key: string): string | null {
+  const folder = folderOf(root, key);
+  return folder === null ? null : path.join(folder, 'thumbnail.failed');
+}
 
 async function exists(file: string): Promise<boolean> {
   try {
@@ -71,9 +84,10 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
-async function failedBefore(dir: string, hash: string): Promise<boolean> {
+async function failedBefore(root: string, key: string): Promise<boolean> {
   try {
-    return Number((await readFile(failedPath(dir, hash), 'utf8')).trim()) >= RENDERER_VERSION;
+    const file = failedPath(root, key);
+    return file !== null && Number((await readFile(file, 'utf8')).trim()) >= RENDERER_VERSION;
   } catch {
     return false;
   }
@@ -212,19 +226,24 @@ async function piecePng(
   return encodePng(image.width, image.height, image.rgba);
 }
 
-async function savePng(dir: string, hash: string, png: Uint8Array): Promise<void> {
-  const temporary = path.join(dir, `${hash}.tmp`);
+async function savePng(root: string, key: string, png: Uint8Array): Promise<void> {
+  const file = thumbnailPath(root, key);
+  if (file === null) {
+    return;
+  }
+  await mkdir(path.dirname(file), { recursive: true });
+  const temporary = path.join(path.dirname(file), 'thumbnail.tmp');
   await writeFile(temporary, png);
-  await rename(temporary, thumbnailPath(dir, hash));
+  await rename(temporary, file);
 }
 
 /**
  * Makes a thumbnail for each target that has none yet, and saves it as
- * `<hash>.png` in `dir`. A 3MF that carries a preview picture, as slicers save
+ * `thumbnail.png` in the folder of the file inside `dir` (see `thumbnailPath`). A 3MF that carries a preview picture, as slicers save
  * them, uses that picture (the model is not read, so the size limit does not
  * apply). A zip that holds just one 3MF uses that 3MF's picture. Every other
- * model is drawn. Each piece of a zip also gets a thumbnail of its own, named
- * by `pieceThumbnailHash`, made the same way. It only reads the model files. A model
+ * model is drawn. Each piece of a zip also gets a thumbnail of its own, kept in
+ * the folder of the zip (`pieceThumbnailKey`), made the same way. It only reads the model files. A model
  * that can't be drawn is remembered as failed, so it is not tried again on
  * every scan, until the renderer changes. A model over the size limit is not
  * remembered, so a bigger limit picks it up.
@@ -236,7 +255,6 @@ export async function generateThumbnails(
 ): Promise<ThumbnailSummary> {
   const maxBytes = options.maxBytes ?? DEFAULT_THUMBNAIL_MAX_BYTES;
   const summary: ThumbnailSummary = { created: 0, failed: 0, skipped: 0 };
-  await mkdir(dir, { recursive: true });
 
   const done = new Set<string>();
   /** Makes one thumbnail unless it is there or failed before. `make` gives null to skip it. */
@@ -245,10 +263,12 @@ export async function generateThumbnails(
     label: string,
     make: () => Promise<Uint8Array | null>,
   ): Promise<void> => {
+    const existing = thumbnailPath(dir, hash);
     if (
-      !isThumbnailHash(hash) ||
+      !isThumbnailKey(hash) ||
+      existing === null ||
       done.has(hash) ||
-      (await exists(thumbnailPath(dir, hash))) ||
+      (await exists(existing)) ||
       (await failedBefore(dir, hash))
     ) {
       summary.skipped++;
@@ -270,8 +290,13 @@ export async function generateThumbnails(
       );
       // A file that can't be read right now is tried again next time. One that
       // is not a model is not.
-      if (error instanceof MeshError || (error as { code?: string }).code === undefined) {
-        await writeFile(failedPath(dir, hash), `${RENDERER_VERSION}\n`);
+      const failed = failedPath(dir, hash);
+      if (
+        failed !== null &&
+        (error instanceof MeshError || (error as { code?: string }).code === undefined)
+      ) {
+        await mkdir(path.dirname(failed), { recursive: true });
+        await writeFile(failed, `${RENDERER_VERSION}\n`);
       }
     }
   };
@@ -292,7 +317,7 @@ export async function generateThumbnails(
     if (path.extname(target.path).toLowerCase() === '.zip') {
       for (const piece of drawablePieces(target).slice(0, MAX_PLATE_PIECES)) {
         await draw(
-          pieceThumbnailHash(target.hash, piece.name),
+          pieceThumbnailKey(target.hash, piece.name),
           `${target.path} (${piece.name})`,
           () => piecePng(target, piece, maxBytes),
         );

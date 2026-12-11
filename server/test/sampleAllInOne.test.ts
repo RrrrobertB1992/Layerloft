@@ -5,8 +5,9 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/app.js';
 import { openDatabase } from '../src/db/database.js';
-import { generateThumbnails, thumbnailPath } from '../src/thumbnails/generate.js';
-import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
+import { generateThumbnails } from '../src/thumbnails/generate.js';
+import { pngPath } from './helpers/thumbs.js';
+import { pieceThumbnailKey } from '../src/thumbnails/pieceHash.js';
 
 // The real sample zip with one of every case, in the repo's own samples folder.
 const samples = path.resolve(import.meta.dirname, '../../samples');
@@ -72,8 +73,7 @@ describe('traffic-cone-all-in-one.zip', () => {
     expect(summary.failed).toBe(0);
     expect(summary.created).toBe(1 + file.parts.length);
 
-    const picture = (name: string) =>
-      readFileSync(thumbnailPath(out, pieceThumbnailHash(hash, name)));
+    const picture = (name: string) => readFileSync(pngPath(out, pieceThumbnailKey(hash, name)));
     const plain = picture('plain/traffic-cone.obj');
     expect(picture('colors/materials/cone-stripes.obj').equals(plain)).toBe(false);
     expect(picture('colors/vertex-colors/cone-height.obj').equals(plain)).toBe(false);

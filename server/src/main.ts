@@ -12,7 +12,7 @@ const app = buildServer({
   db,
   logger: true,
   samplesDir: config.samplesDir,
-  thumbnailsDir: path.join(config.dataDir, 'thumbnails'),
+  oldThumbnailsDir: path.join(config.dataDir, 'thumbnails'),
   filesDir: path.join(config.dataDir, 'files'),
   webDir: config.webDir,
   watch: true,

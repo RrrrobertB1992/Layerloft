@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -8,6 +7,7 @@ import {
   type ThreeMfInfo,
 } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
+import { pieceFolderName } from '../thumbnails/pieceHash.js';
 import { INFO_READER_VERSION, type ThreeMfContents } from './threeMfInfo.js';
 
 /** A 3MF file in the library that has not been read with the current reader, or has changed since. */
@@ -294,7 +294,7 @@ export function cachedPartPicturePath(
   if (file === null) {
     return null;
   }
-  const piece = createHash('sha256').update(partName).digest('hex');
+  const piece = pieceFolderName(partName);
   return path.join(
     root,
     zipHash.slice(0, 2),

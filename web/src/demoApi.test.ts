@@ -46,14 +46,17 @@ describe('demo API', () => {
   it('finds the thumbnail of a model by its hash, next to the page', () => {
     const api = createDemoApi();
 
-    expect(api.thumbnailUrl({ hash: 'abc123' } as Model)).toBe('thumbnails/abc123.png');
+    const hash = 'ab'.repeat(32);
+    expect(api.thumbnailUrl({ hash } as Model)).toBe(`files/ab/${hash}/thumbnail.png`);
   });
 
   it('finds the thumbnail of a piece of a zip by its name, next to the page', () => {
     const api = createDemoApi();
-    const part = { id: 1, name: 'a.stl', size: 1, thumbnail: 'def456' };
+    const zip = 'cd'.repeat(32);
+    const piece = 'ef'.repeat(32);
+    const part = { id: 1, name: 'a.stl', size: 1, thumbnail: `${zip}/${piece}` };
 
-    expect(api.partThumbnailUrl(part)).toBe('thumbnails/def456.png');
+    expect(api.partThumbnailUrl(part)).toBe(`files/cd/${zip}/parts/${piece}/thumbnail.png`);
   });
 
   it('has an empty library and no folders', async () => {

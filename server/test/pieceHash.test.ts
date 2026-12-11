@@ -1,22 +1,32 @@
+import { isThumbnailKey, thumbnailFolder } from '@layerloft/shared';
 import { describe, expect, it } from 'vitest';
-import { isThumbnailHash } from '../src/thumbnails/generate.js';
-import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
+import {
+  legacyPieceThumbnailHash,
+  pieceFolderName,
+  pieceThumbnailKey,
+} from '../src/thumbnails/pieceHash.js';
 
-describe('pieceThumbnailHash', () => {
+describe('pieceThumbnailKey', () => {
   const zip = 'a'.repeat(64);
 
-  it('is a thumbnail name', () => {
-    expect(isThumbnailHash(pieceThumbnailHash(zip, 'parts/lid.stl'))).toBe(true);
+  it('is a thumbnail name, inside the folder of the zip', () => {
+    const key = pieceThumbnailKey(zip, 'parts/lid.stl');
+
+    expect(isThumbnailKey(key)).toBe(true);
+    expect(thumbnailFolder(key)).toBe(`aa/${zip}/parts/${pieceFolderName('parts/lid.stl')}`);
   });
 
   it('differs by piece and by zip, and stays the same for the same piece', () => {
-    const lid = pieceThumbnailHash(zip, 'lid.stl');
-    expect(pieceThumbnailHash(zip, 'lid.stl')).toBe(lid);
-    expect(pieceThumbnailHash(zip, 'base.stl')).not.toBe(lid);
-    expect(pieceThumbnailHash('b'.repeat(64), 'lid.stl')).not.toBe(lid);
+    const lid = pieceThumbnailKey(zip, 'lid.stl');
+    expect(pieceThumbnailKey(zip, 'lid.stl')).toBe(lid);
+    expect(pieceThumbnailKey(zip, 'base.stl')).not.toBe(lid);
+    expect(pieceThumbnailKey('b'.repeat(64), 'lid.stl')).not.toBe(lid);
   });
+});
 
-  it('does not mix up where the zip hash ends and the name starts', () => {
-    expect(pieceThumbnailHash('ab', 'c')).not.toBe(pieceThumbnailHash('a', 'bc'));
+describe('legacyPieceThumbnailHash', () => {
+  it('is the name the flat folder used, and does not mix up where the zip hash ends', () => {
+    expect(isThumbnailKey(legacyPieceThumbnailHash('a'.repeat(64), 'lid.stl'))).toBe(true);
+    expect(legacyPieceThumbnailHash('ab', 'c')).not.toBe(legacyPieceThumbnailHash('a', 'bc'));
   });
 });

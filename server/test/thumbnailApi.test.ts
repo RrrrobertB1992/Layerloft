@@ -7,7 +7,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildServer } from '../src/app.js';
 import { openDatabase } from '../src/db/database.js';
-import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
+import { pngPath } from './helpers/thumbs.js';
+import { pieceThumbnailKey } from '../src/thumbnails/pieceHash.js';
 import type { ModelsResponse, SamplesResponse } from '@layerloft/shared';
 import { boxStl } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
@@ -24,7 +25,7 @@ function start(extra: { thumbnailMaxBytes?: number; withThumbnails?: boolean } =
   app = buildServer({
     db: openDatabase(':memory:'),
     samplesDir: samples,
-    ...(extra.withThumbnails === false ? {} : { thumbnailsDir: thumbnails }),
+    ...(extra.withThumbnails === false ? {} : { filesDir: thumbnails }),
     ...(extra.thumbnailMaxBytes === undefined
       ? {}
       : { thumbnailMaxBytes: extra.thumbnailMaxBytes }),
@@ -35,7 +36,7 @@ beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'layerloft-thumbapi-'));
   library = path.join(root, 'library');
   samples = path.join(root, 'samples');
-  thumbnails = path.join(root, 'data', 'thumbnails');
+  thumbnails = path.join(root, 'data', 'files');
   mkdirSync(library);
   mkdirSync(samples);
 });
@@ -65,13 +66,11 @@ describe('thumbnails of the pieces of a zip', () => {
     ).json<ModelsResponse>();
     const parts = models[0]?.files[0]?.parts ?? [];
     expect(parts.map((part) => part.thumbnail)).toEqual([
-      pieceThumbnailHash(hashOf(zip), 'a.stl'),
-      pieceThumbnailHash(hashOf(zip), 'b.stl'),
+      pieceThumbnailKey(hashOf(zip), 'a.stl'),
+      pieceThumbnailKey(hashOf(zip), 'b.stl'),
     ]);
     for (const part of parts) {
-      await vi.waitFor(() =>
-        expect(existsSync(path.join(thumbnails, `${part.thumbnail}.png`))).toBe(true),
-      );
+      await vi.waitFor(() => expect(existsSync(pngPath(thumbnails, part.thumbnail))).toBe(true));
       const response = await app.inject({
         method: 'GET',
         url: `/api/thumbnails/${part.thumbnail}`,
@@ -90,7 +89,7 @@ describe('thumbnails of the pieces of a zip', () => {
       await app.inject({ method: 'GET', url: '/api/samples' })
     ).json<SamplesResponse>();
 
-    expect(list[0]?.files[0]?.parts[0]?.thumbnail).toBe(pieceThumbnailHash(hashOf(zip), 'a.stl'));
+    expect(list[0]?.files[0]?.parts[0]?.thumbnail).toBe(pieceThumbnailKey(hashOf(zip), 'a.stl'));
   });
 });
 
@@ -102,7 +101,7 @@ describe('thumbnails after a scan', () => {
 
     await addFolderAndScan();
 
-    const file = path.join(thumbnails, `${hashOf(stl)}.png`);
+    const file = pngPath(thumbnails, hashOf(stl));
     await vi.waitFor(() => expect(existsSync(file)).toBe(true));
     expect(existsSync(path.join(library, `${hashOf(stl)}.png`))).toBe(false);
   });
@@ -132,16 +131,12 @@ describe('thumbnails after a scan', () => {
     app = buildServer({
       db: openDatabase(database),
       samplesDir: samples,
-      thumbnailsDir: thumbnails,
+      filesDir: thumbnails,
     });
     await app.ready();
 
-    await vi.waitFor(() =>
-      expect(existsSync(path.join(thumbnails, `${hashOf(stl)}.png`))).toBe(true),
-    );
-    await vi.waitFor(() =>
-      expect(existsSync(path.join(thumbnails, `${hashOf(sample)}.png`))).toBe(true),
-    );
+    await vi.waitFor(() => expect(existsSync(pngPath(thumbnails, hashOf(stl)))).toBe(true));
+    await vi.waitFor(() => expect(existsSync(pngPath(thumbnails, hashOf(sample)))).toBe(true));
   });
 
   it('tell open pages when new ones are ready', async () => {
@@ -173,7 +168,7 @@ describe('thumbnails after a scan', () => {
     await addFolderAndScan();
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    expect(existsSync(path.join(thumbnails, `${hashOf(stl)}.png`))).toBe(false);
+    expect(existsSync(pngPath(thumbnails, hashOf(stl)))).toBe(false);
   });
 
   it('are not made without a thumbnails folder', async () => {
@@ -192,7 +187,7 @@ describe('GET /api/thumbnails/:hash', () => {
     start();
     await addFolderAndScan();
     const hash = hashOf(stl);
-    await vi.waitFor(() => expect(existsSync(path.join(thumbnails, `${hash}.png`))).toBe(true));
+    await vi.waitFor(() => expect(existsSync(pngPath(thumbnails, hash))).toBe(true));
 
     const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${hash}` });
 
@@ -221,6 +216,9 @@ describe('GET /api/thumbnails/:hash', () => {
       '..%2F..%2Fdata%2Flayerloft.db',
       'ABC',
       '%00',
+      `${'0'.repeat(64)}/..%2F..%2Flayerloft.db`,
+      `${'0'.repeat(64)}/notes`,
+      `${'0'.repeat(64)}/${'0'.repeat(64)}/${'0'.repeat(64)}`,
     ]) {
       const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${name}` });
       expect(response.statusCode).toBe(404);
