@@ -1,6 +1,27 @@
-export type EmptyKind = 'library' | 'no-missing' | 'no-present' | 'no-tag-match' | 'no-untagged';
+export type EmptyKind =
+  'library' | 'no-missing' | 'no-present' | 'no-tag-match' | 'no-untagged' | 'no-search-match';
 
-export function EmptyState({ kind }: { kind: EmptyKind }) {
+export function EmptyState({
+  kind,
+  onClearSearch,
+}: {
+  kind: EmptyKind;
+  onClearSearch?: (() => void) | undefined;
+}) {
+  if (kind === 'no-search-match') {
+    return (
+      <div className="empty">
+        <h2>No models match</h2>
+        <p>Nothing matches your search. Try fewer or different words.</p>
+        {onClearSearch !== undefined && (
+          <button type="button" onClick={onClearSearch}>
+            Clear search
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (kind === 'library') {
     return (
       <div className="empty">

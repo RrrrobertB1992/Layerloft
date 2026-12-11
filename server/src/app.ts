@@ -8,6 +8,7 @@ import {
   DEFAULT_FOLDER_EXTENSIONS,
   LIBRARY_CHANGED_EVENT,
   MAX_NOTES_LENGTH,
+  type AllNotesResponse,
   MAX_TAG_NAME_LENGTH,
   type AddFolderRequest,
   type BrowseResponse,
@@ -43,7 +44,7 @@ import {
   removeFolder,
   setFolderAutoScan,
 } from './library/repository.js';
-import { getNotes, setNotes, type NotesError } from './library/notes.js';
+import { getNotes, listNotes, setNotes, type NotesError } from './library/notes.js';
 import { listSamples } from './library/samples.js';
 import {
   addTagToModel,
@@ -581,6 +582,9 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
     return reply.code(404).send({ error: 'there is no such model in the library' });
   }
+
+  /** Every note, so the library can search them in the browser. Takes no input. */
+  app.get('/api/notes', async (): Promise<AllNotesResponse> => ({ notes: listNotes(db) }));
 
   /** The note of a model in the library, for its page. Samples have none. */
   app.get<{ Params: { id: number } }>(

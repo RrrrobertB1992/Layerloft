@@ -154,8 +154,10 @@ The rest can be done in any order.
 ## 9. Organizing and finding
 
 - [x] Tags: create, rename, delete, add to models, remove from models. Add and remove them on a model's page, manage them in Settings, and filter the library by tags above the models (a model must have every selected tag). An **Untagged** choice comes first in the filter and shows the models that have no tag yet. Names are 1 to 40 characters and not case sensitive. Samples can't be tagged, and the demo has no tags. Tags are not sortable or colored yet.
-- [x] Notes per model: your own reminders about a model, such as print settings or what to change next time. Add or edit them on a model's page and press **Save notes** (up to 5,000 characters). Simple formatting works (bold, italic, bullet and numbered lists, line breaks), but links, pictures, and HTML stay plain text. Cards and the list show a small note icon, never the text. Samples can't have notes, and the demo has none. Notes are separate from a description, which may come from a model site later.
-- [ ] Search by name, tag, creator, and notes
+- [x] Notes per model: your own reminders about a model, such as print settings or what to change next time. Add or edit them on a model's page and press **Save notes** (up to 1,000 characters, so they stay short). Simple formatting works (bold, italic, bullet and numbered lists, line breaks), but links, pictures, and HTML stay plain text. Cards and the list show a small note icon, never the text. Samples can't have notes, and the demo has none. Notes are separate from a description, which may come from a model site later.
+- [x] Search by name, tag, and notes: a search box above the models that filters as you type, in the browser. It looks at the model name, the file names (including files inside zips), the tags, and the note. Several words must all match, in any order, and case does not matter. It works together with the tag filter, shows "3 of 120 models", and the search stays in the address so Back returns to it. The notes are fetched only when you first search.
+  - [ ] Also search by creator, once models have a creator field
+  - [ ] Search the description on the server, once models have a long description (idea)
 - [ ] Collections (idea)
 - [ ] Smart collections: saved searches such as "untagged" or "added this week" (idea)
 - [ ] Tag and collection export and import (shared with area 2)

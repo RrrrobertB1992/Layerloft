@@ -1,4 +1,4 @@
-import { cleanNotes } from '@layerloft/shared';
+import { cleanNotes, type NoteEntry } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
 
 /** Why a note could not be read or saved. */
@@ -23,4 +23,11 @@ export function setNotes(db: Db, modelId: number, text: string): string | NotesE
   }
   const result = db.prepare('UPDATE models SET notes = ? WHERE id = ?').run(cleaned, modelId);
   return result.changes === 0 ? 'missing' : cleaned;
+}
+
+/** Every note that is not empty, for searching in the browser. */
+export function listNotes(db: Db): NoteEntry[] {
+  return db
+    .prepare("SELECT id, notes FROM models WHERE notes <> '' ORDER BY id")
+    .all() as NoteEntry[];
 }

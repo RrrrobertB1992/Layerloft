@@ -14,6 +14,8 @@ import { ModelGrid } from './components/ModelGrid';
 import { ModelPage, type TagEditing } from './components/ModelPage';
 import type { NotesEditing } from './components/NotesEditor';
 import { ModelTable } from './components/ModelTable';
+import { SearchBox } from './components/SearchBox';
+import { matchesSearch, searchWords } from './search';
 import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
@@ -60,7 +62,8 @@ function storeShowSamples(show: boolean): void {
 
 const SETTINGS_HASH = '#/settings';
 
-type Route = { page: 'library' } | { page: 'settings' } | { page: 'model'; id: number };
+type Route =
+  { page: 'library'; query: string } | { page: 'settings' } | { page: 'model'; id: number };
 
 const MODEL_ROUTE = /^#\/model\/(-?\d+)$/;
 
@@ -74,7 +77,9 @@ function readRoute(): Route {
   if (match?.[1] !== undefined) {
     return { page: 'model', id: Number(match[1]) };
   }
-  return { page: 'library' };
+  // The search is kept in the address, like `#/?q=cone`, so Back returns to it.
+  const query = hash.startsWith('#/?') ? new URLSearchParams(hash.slice(3)).get('q') : null;
+  return { page: 'library', query: query ?? '' };
 }
 
 function errorMessage(error: unknown): string {
@@ -97,6 +102,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [scanError, setScanError] = useState<string | null>(null);
   const [route, setRoute] = useState(readRoute);
   const [changeCount, setChangeCount] = useState(0);
+  const [notes, setNotesIndex] = useState<Map<number, string>>(new Map());
 
   useEffect(() => {
     const onHashChange = () => setRoute(readRoute());
@@ -184,6 +190,36 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   }
 
   const inSettings = route.page === 'settings';
+  const query = route.page === 'library' ? route.query : '';
+  const words = searchWords(query);
+  const searching = words.length > 0;
+
+  // The notes are only fetched once you search, and again when the library changes.
+  useEffect(() => {
+    if (!searching) {
+      return;
+    }
+    let cancelled = false;
+    api.listNotes().then(
+      (entries) => {
+        if (!cancelled) {
+          setNotesIndex(new Map(entries.map((entry) => [entry.id, entry.notes])));
+        }
+      },
+      () => {
+        // Without the notes, the search still covers names and tags.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, searching, models]);
+
+  function changeQuery(next: string) {
+    // Replaces the address, so typing does not fill the Back button with steps.
+    window.history.replaceState(null, '', next === '' ? '#/' : `#/?q=${encodeURIComponent(next)}`);
+    setRoute(readRoute());
+  }
 
   // Samples show while the library is empty, so there is something to look at.
   // Once the library has models they hide, unless you switch them back on.
@@ -202,11 +238,14 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const isUntagged = (model: Model) => model.source !== 'sample' && model.tags.length === 0;
   const untaggedCount = models?.filter(isUntagged).length ?? 0;
   // With a tag selected, a model must have every selected tag. Untagged is its own choice.
-  const visible = untaggedOnly
+  const byTags = untaggedOnly
     ? byStatus.filter(isUntagged)
     : activeTags.length === 0
       ? byStatus
       : byStatus.filter((model) => activeTags.every((id) => model.tags.some((t) => t.id === id)));
+  const visible = searching
+    ? byTags.filter((model) => matchesSearch(model, words, notes.get(model.id)))
+    : byTags;
   const usedTags = tagList.filter((tag) => tag.modelCount > 0 || activeTags.includes(tag.id));
 
   let emptyKind: EmptyKind | null = null;
@@ -214,13 +253,15 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
     emptyKind =
       all.length === 0
         ? 'library'
-        : untaggedOnly
-          ? 'no-untagged'
-          : activeTags.length > 0
-            ? 'no-tag-match'
-            : filter === 'missing'
-              ? 'no-missing'
-              : 'no-present';
+        : searching
+          ? 'no-search-match'
+          : untaggedOnly
+            ? 'no-untagged'
+            : activeTags.length > 0
+              ? 'no-tag-match'
+              : filter === 'missing'
+                ? 'no-missing'
+                : 'no-present';
   }
 
   function toggleTag(id: number) {
@@ -402,6 +443,13 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
             )}
           </div>
 
+          <SearchBox
+            query={query}
+            onChange={changeQuery}
+            shown={visible.length}
+            total={all?.length ?? 0}
+          />
+
           {(usedTags.length > 0 || untaggedOnly) && (
             <TagFilter
               tags={usedTags}
@@ -428,7 +476,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           )}
 
           {emptyKind !== null ? (
-            <EmptyState kind={emptyKind} />
+            <EmptyState kind={emptyKind} onClearSearch={() => changeQuery('')} />
           ) : view === 'grid' ? (
             <ModelGrid
               models={visible}
