@@ -247,9 +247,11 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const activeTags = selectedTags.filter((id) => tagList.some((tag) => tag.id === id));
   const byStatus =
     all === null ? [] : filter === 'all' ? all : all.filter((m) => m.status === filter);
-  // Samples can't be tagged, so they are never counted as untagged.
-  const isUntagged = (model: Model) => model.source !== 'sample' && model.tags.length === 0;
-  const untaggedCount = models?.filter(isUntagged).length ?? 0;
+  // Samples can't be tagged, so they are never counted as untagged. The demo is the exception:
+  // its samples have fixed demo tags, and some have none.
+  const isUntagged = (model: Model) =>
+    (demo || model.source !== 'sample') && model.tags.length === 0;
+  const untaggedCount = (demo ? samples : (models ?? [])).filter(isUntagged).length;
   // With a tag selected, a model must have every selected tag. Untagged is its own choice.
   const byTags = untaggedOnly
     ? byStatus.filter(isUntagged)
