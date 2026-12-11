@@ -7,7 +7,7 @@ import {
   type Model,
   type ModelPart,
 } from '@layerloft/shared';
-import { pieceThumbnailHash } from '../thumbnails/pieceHash.js';
+import { pieceThumbnailKey } from '../thumbnails/pieceHash.js';
 import { listZipModels } from './zip.js';
 
 /** Sample files can also be zips, for testing zipped models. */
@@ -31,7 +31,7 @@ async function listSampleParts(
     return parts.map((part, position) => ({
       id: sampleId * 10_000 - position,
       ...part,
-      thumbnail: pieceThumbnailHash(fileHash, part.name),
+      thumbnail: pieceThumbnailKey(fileHash, part.name),
     }));
   } catch {
     return [];

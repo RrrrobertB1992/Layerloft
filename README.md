@@ -62,13 +62,13 @@ npm run build
 
 The server listens on `127.0.0.1` only by default. These environment variables change that:
 
-| Variable                | Default      | Meaning                                                                             |
-| ----------------------- | ------------ | ----------------------------------------------------------------------------------- |
-| `LAYERLOFT_HOST`        | `127.0.0.1`  | Address to listen on                                                                |
-| `LAYERLOFT_PORT`        | `3000`       | Port to listen on                                                                   |
-| `LAYERLOFT_DATA_DIR`    | `./data`     | Where Layerloft keeps its own data (library database, thumbnails, project pictures) |
-| `LAYERLOFT_SAMPLES_DIR` | `./samples`  | Folder with the sample models                                                       |
-| `LAYERLOFT_WEB_DIR`     | `./web/dist` | Folder with the built web UI that the server serves                                 |
+| Variable                | Default      | Meaning                                                                                |
+| ----------------------- | ------------ | -------------------------------------------------------------------------------------- |
+| `LAYERLOFT_HOST`        | `127.0.0.1`  | Address to listen on                                                                   |
+| `LAYERLOFT_PORT`        | `3000`       | Port to listen on                                                                      |
+| `LAYERLOFT_DATA_DIR`    | `./data`     | Where Layerloft keeps its own data (library database, thumbnails and project pictures) |
+| `LAYERLOFT_SAMPLES_DIR` | `./samples`  | Folder with the sample models                                                          |
+| `LAYERLOFT_WEB_DIR`     | `./web/dist` | Folder with the built web UI that the server serves                                    |
 
 ## Static demo
 
@@ -102,13 +102,13 @@ One-time setup, by the repository owner:
 
 Layerloft keeps an index of your model files in a SQLite database inside its data folder. Your model files are only ever read, never changed, moved, or deleted.
 
-After each scan, Layerloft makes a thumbnail of each STL, OBJ, and 3MF model (all the pieces of a zip together on a plate) that doesn't have one yet, in the background. A 3MF that was saved by a slicer such as OrcaSlicer carries its own preview picture, and that picture is used as it is (also for a zip that holds only one such 3MF). Every other model is drawn. Each piece inside a zip (the first 50) gets a thumbnail of its own too, shown in front of the piece in the file list of the model page, made the same way. A piece over the size limit keeps the cube. They are PNG files named by the hash of the model file, in the `thumbnails` folder of the data folder, never in your model folders. It is safe to delete that folder: the next scan draws them again. Models over 50 MB, and files that can't be read as a model, keep the cube icon. The drawing is done by Layerloft itself, with no graphics card. A thumbnail is made once per file: to redo them, for example after a change like this one, delete the `thumbnails` folder.
+After each scan, Layerloft makes a thumbnail of each STL, OBJ, and 3MF model (all the pieces of a zip together on a plate) that doesn't have one yet, in the background. A 3MF that was saved by a slicer such as OrcaSlicer carries its own preview picture, and that picture is used as it is (also for a zip that holds only one such 3MF). Every other model is drawn. Each piece inside a zip (the first 50) gets a thumbnail of its own too, shown in front of the piece in the file list of the model page, made the same way. A piece over the size limit keeps the cube. A thumbnail is a PNG file, `thumbnail.png`, in the folder of its file inside the `files` folder of the data folder, never in your model folders: `files/<first two letters of the file's hash>/<hash>/thumbnail.png`, and for a piece of a zip, in the zip's folder, `parts/<hash of the piece's name>/thumbnail.png`. Each file has a folder of its own, inside a folder for the first two letters, so no folder ever holds thousands of entries, and the project pictures of the same file are in that folder too. The folder is named by the hash, so renaming or moving a model never breaks it. Thumbnails from before this layout (all in one `thumbnails` folder) are moved into place the first time Layerloft starts and has the library, and that folder is removed when nothing is left in it. It is safe to delete the thumbnails: the next scan draws them again. Models over 50 MB, and files that can't be read as a model, keep the cube icon. The drawing is done by Layerloft itself, with no graphics card. A thumbnail is made once per file: to redo them, for example after a change like this one, delete the `thumbnail.png` files (or the whole `files` folder, which also holds the unpacked project pictures).
 
 How big the thumbnails are is your choice, per browser. A slider above the library grid sets how many cards are in a row (10, 7, 5, 3, or 2; 5 is the default, and a narrow page fits fewer). In **Settings**, the **Thumbnails** section has two choices, each with the sizes Tiny, Small, Medium, Large, and Huge (Tiny is the default): the picture at the top of a model's page (88 to 384 px), and the pictures next to the pieces of a zip (40 to 256 px). The thumbnails are drawn at 512 × 512 pixels, so they stay sharp at the bigger sizes.
 
 On a model's page, the 3D view does not load by itself. The preview area shows the thumbnail (the cube if there is none yet) and a **Load 3D preview** button, with how much will be downloaded, so a phone on mobile data never loads a model it didn't ask for. A file over the size limit in **Settings → 3D previews** (25 MB by default) gets a "This one is big" warning next to the button. In the same place you can turn the previews off, change the limit, or turn on **Load 3D previews automatically**, which loads every file at or under the limit without a click (off by default; it suits using Layerloft on your own network). These choices are saved in your browser.
 
-The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio saved in the colors of its filaments, painted areas included, like its thumbnail. Modifiers, negative parts, and support blockers, which only change how the model is printed, are left out. A **Colors** button above the preview turns the colors off (plain color) and on again, and is remembered in your browser. An OBJ with colors is shown the same way: in the colors of its vertices (`v x y z r g b`), or of the materials in the `.mtl` file it names (`mtllib`, `usemtl`, `Kd`), which Layerloft looks for next to the OBJ, or in the same zip, and only reads. Pictures (textures) are not shown. Any other file looks as before. Thumbnails of OBJ files made before this change stay gray: delete the `thumbnails` folder to draw them again.
+The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio saved in the colors of its filaments, painted areas included, like its thumbnail. Modifiers, negative parts, and support blockers, which only change how the model is printed, are left out. A **Colors** button above the preview turns the colors off (plain color) and on again, and is remembered in your browser. An OBJ with colors is shown the same way: in the colors of its vertices (`v x y z r g b`), or of the materials in the `.mtl` file it names (`mtllib`, `usemtl`, `Kd`), which Layerloft looks for next to the OBJ, or in the same zip, and only reads. Pictures (textures) are not shown. Any other file looks as before. Thumbnails of OBJ files made before this change stay gray: delete their `thumbnail.png` files to draw them again.
 
 **Tags** are labels you put on models, then use to filter the library. Add or remove them on a model's page, and make, rename, or delete them in **Settings**. In the library, select one or more tags above the models to see only the models that have every selected tag. **Untagged** comes first in that row and shows the models that have no tag yet, which is handy for tagging the rest. It can't be combined with a tag, and the samples are never counted as untagged. A tag name is 1 to 40 characters, and "Cosplay" and "cosplay" are the same tag. Tags are kept in Layerloft's own database, never in your model files, and they stay on a model that goes missing and comes back. Deleting a tag takes it off its models and changes no file. The sample models can't be tagged. The online demo shows a few built-in demo tags on the samples (read-only, and they exist only in the demo), so you can try the tag filter, **Untagged**, and tags on a model's page.
 
@@ -127,36 +127,37 @@ The 3D preview on a model's page shows a 3MF that OrcaSlicer or Bambu Studio sav
 
 ## API (early, will change)
 
-| Endpoint                             | What it does                                                                                                                                     |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/health`                    | Is the server running                                                                                                                            |
-| `GET /api/folders`                   | List the watched folders, with model counts                                                                                                      |
-| `POST /api/folders`                  | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                               |
-| `DELETE /api/folders/:id`            | Stop watching a folder and remove its models from the library                                                                                    |
-| `PATCH /api/folders/:id`             | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                                 |
-| `GET /api/browse?path=/abs/path`     | List the sub-folders of a folder on the server (home by default)                                                                                 |
-| `GET /api/events`                    | Server-sent events: `library-changed` when the library changes                                                                                   |
-| `POST /api/scan`                     | Scan the watched folders and return a summary of what changed                                                                                    |
-| `GET /api/files/:id/content`         | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids)                |
-| `GET /api/files/:id/info`            | What a 3MF says about itself and the list of its project pictures (`info` is null for other files, or before the scan has read it)               |
-| `GET /api/parts/:id/info`            | The same for a 3MF inside a zip                                                                                                                  |
-| `GET /api/parts/:id/pictures/:index` | One project picture of a 3MF inside a zip, unpacked in memory the first time and kept in the picture cache                                       |
-| `GET /api/files/:id/pictures/:index` | One project picture of a 3MF, by its number in that list. Read-only, kept in the data folder's `files` folder, PNG, JPEG, or WebP, 10 MB at most |
-| `GET /api/thumbnails/:hash`          | The thumbnail (PNG) of a model, named by the hash of its file, or of a piece of a zip (`thumbnail` of the piece). 404 if there isn't one yet     |
-| `GET /api/parts/:id/content`         | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most                 |
-| `GET /api/files/:id/materials`       | The material library (`.mtl`) of an OBJ, found next to it by the name the OBJ asks for, so the preview can show its colors. 404 if there is none |
-| `GET /api/parts/:id/materials`       | The same for an OBJ inside a zip, found in the same zip                                                                                          |
-| `GET /api/tags`                      | List the tags, with how many models have each                                                                                                    |
-| `POST /api/tags`                     | Make a tag: `{ "name": "Cosplay" }`. 409 if the name is taken                                                                                    |
-| `PATCH /api/tags/:id`                | Rename a tag: `{ "name": "Costumes" }`                                                                                                           |
-| `DELETE /api/tags/:id`               | Delete a tag and take it off its models                                                                                                          |
-| `POST /api/models/:id/tags`          | Put a tag on a model, making it if it is new: `{ "name": "Cosplay" }`. Returns the model's tags                                                  |
-| `DELETE /api/models/:id/tags/:tagId` | Take a tag off a model. Returns the model's tags                                                                                                 |
-| `GET /api/notes`                     | Every note that is not empty: `{ "notes": [{ "id": 3, "notes": "..." }] }`, so the library can search them in the browser                        |
-| `GET /api/models/:id/notes`          | The note of a model: `{ "notes": "..." }`. Empty if none. 404 for samples                                                                        |
-| `PUT /api/models/:id/notes`          | Save the note: `{ "notes": "..." }`. Up to 1,000 characters; empty removes it. 400 if too long                                                   |
-| `GET /api/models?status=missing`     | List models, their files and zip parts, optionally only `present` or `missing`                                                                   |
-| `GET /api/samples`                   | List the sample models that ship with Layerloft                                                                                                  |
+| Endpoint                             | What it does                                                                                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                    | Is the server running                                                                                                                              |
+| `GET /api/folders`                   | List the watched folders, with model counts                                                                                                        |
+| `POST /api/folders`                  | Add a watched folder: `{ "path": "/abs/path", "recursive": true }`                                                                                 |
+| `DELETE /api/folders/:id`            | Stop watching a folder and remove its models from the library                                                                                      |
+| `PATCH /api/folders/:id`             | Turn auto-scan on or off: `{ "autoScan": true }`                                                                                                   |
+| `GET /api/browse?path=/abs/path`     | List the sub-folders of a folder on the server (home by default)                                                                                   |
+| `GET /api/events`                    | Server-sent events: `library-changed` when the library changes                                                                                     |
+| `POST /api/scan`                     | Scan the watched folders and return a summary of what changed                                                                                      |
+| `GET /api/files/:id/content`         | The bytes of one model file, for the 3D preview. Read-only, and only for files the library knows (sample files have negative ids)                  |
+| `GET /api/files/:id/info`            | What a 3MF says about itself and the list of its project pictures (`info` is null for other files, or before the scan has read it)                 |
+| `GET /api/parts/:id/info`            | The same for a 3MF inside a zip                                                                                                                    |
+| `GET /api/parts/:id/pictures/:index` | One project picture of a 3MF inside a zip, unpacked in memory the first time and kept in the picture cache                                         |
+| `GET /api/files/:id/pictures/:index` | One project picture of a 3MF, by its number in that list. Read-only, kept in the data folder's `files` folder, PNG, JPEG, or WebP, 10 MB at most   |
+| `GET /api/thumbnails/:hash`          | The thumbnail (PNG) of a model, named by the hash of its file. 404 if there isn't one yet                                                          |
+| `GET /api/thumbnails/:hash/:piece`   | The thumbnail (PNG) of a piece of a zip: the hash of the zip, then the hash of the piece's name (the `thumbnail` of the piece is `<hash>/<piece>`) |
+| `GET /api/parts/:id/content`         | One model file inside a zip, unpacked, for the 3D preview. Read-only, one entry at a time, never written to disk, 200 MB at most                   |
+| `GET /api/files/:id/materials`       | The material library (`.mtl`) of an OBJ, found next to it by the name the OBJ asks for, so the preview can show its colors. 404 if there is none   |
+| `GET /api/parts/:id/materials`       | The same for an OBJ inside a zip, found in the same zip                                                                                            |
+| `GET /api/tags`                      | List the tags, with how many models have each                                                                                                      |
+| `POST /api/tags`                     | Make a tag: `{ "name": "Cosplay" }`. 409 if the name is taken                                                                                      |
+| `PATCH /api/tags/:id`                | Rename a tag: `{ "name": "Costumes" }`                                                                                                             |
+| `DELETE /api/tags/:id`               | Delete a tag and take it off its models                                                                                                            |
+| `POST /api/models/:id/tags`          | Put a tag on a model, making it if it is new: `{ "name": "Cosplay" }`. Returns the model's tags                                                    |
+| `DELETE /api/models/:id/tags/:tagId` | Take a tag off a model. Returns the model's tags                                                                                                   |
+| `GET /api/notes`                     | Every note that is not empty: `{ "notes": [{ "id": 3, "notes": "..." }] }`, so the library can search them in the browser                          |
+| `GET /api/models/:id/notes`          | The note of a model: `{ "notes": "..." }`. Empty if none. 404 for samples                                                                          |
+| `PUT /api/models/:id/notes`          | Save the note: `{ "notes": "..." }`. Up to 1,000 characters; empty removes it. 400 if too long                                                     |
+| `GET /api/models?status=missing`     | List models, their files and zip parts, optionally only `present` or `missing`                                                                     |
+| `GET /api/samples`                   | List the sample models that ship with Layerloft                                                                                                    |
 
 The API has no login yet. Keep the server on `127.0.0.1` (the default) until authentication is added.
 

@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   generateThumbnails,
   RENDERER_VERSION,
-  thumbnailPath,
   type ThumbnailTarget,
 } from '../src/thumbnails/generate.js';
-import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
+import { failedFile, pngPath } from './helpers/thumbs.js';
+import { pieceThumbnailKey } from '../src/thumbnails/pieceHash.js';
 import { boxStl } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
 
@@ -48,9 +48,7 @@ describe('generateThumbnails with colored OBJs', () => {
     writeFileSync(path.join(root, 'paint.mtl'), 'newmtl red\nKd 1 0 0\n');
     await generateThumbnails(out, [plain, colored]);
     expect(
-      readFileSync(thumbnailPath(out, plain.hash)).equals(
-        readFileSync(thumbnailPath(out, colored.hash)),
-      ),
+      readFileSync(pngPath(out, plain.hash)).equals(readFileSync(pngPath(out, colored.hash))),
     ).toBe(false);
   });
 
@@ -65,8 +63,8 @@ describe('generateThumbnails with colored OBJs', () => {
     ]);
     await generateThumbnails(out, [withMtl, without]);
     expect(
-      readFileSync(thumbnailPath(out, pieceThumbnailHash(withMtl.hash, 'a.obj'))).equals(
-        readFileSync(thumbnailPath(out, pieceThumbnailHash(without.hash, 'a.obj'))),
+      readFileSync(pngPath(out, pieceThumbnailKey(withMtl.hash, 'a.obj'))).equals(
+        readFileSync(pngPath(out, pieceThumbnailKey(without.hash, 'a.obj'))),
       ),
     ).toBe(false);
   });
@@ -78,7 +76,7 @@ describe('generateThumbnails', () => {
     const summary = await generateThumbnails(out, [stl]);
 
     expect(summary).toEqual({ created: 1, failed: 0, skipped: 0 });
-    expect(isPng(thumbnailPath(out, stl.hash))).toBe(true);
+    expect(isPng(pngPath(out, stl.hash))).toBe(true);
   });
 
   it('draws OBJ and 3MF files too', async () => {
@@ -93,12 +91,12 @@ describe('generateThumbnails', () => {
   it('does not draw a thumbnail that already exists again', async () => {
     const stl = target('cone.stl', boxStl());
     await generateThumbnails(out, [stl]);
-    writeFileSync(thumbnailPath(out, stl.hash), 'kept');
+    writeFileSync(pngPath(out, stl.hash), 'kept');
 
     const summary = await generateThumbnails(out, [stl]);
 
     expect(summary).toEqual({ created: 0, failed: 0, skipped: 1 });
-    expect(readFileSync(thumbnailPath(out, stl.hash), 'utf8')).toBe('kept');
+    expect(readFileSync(pngPath(out, stl.hash), 'utf8')).toBe('kept');
   });
 
   it('draws one thumbnail for several files with the same content', async () => {
@@ -120,13 +118,13 @@ describe('generateThumbnails', () => {
     expect(second).toEqual({ created: 0, failed: 0, skipped: 1 });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('bad.stl');
-    expect(existsSync(thumbnailPath(out, bad.hash))).toBe(false);
+    expect(existsSync(pngPath(out, bad.hash))).toBe(false);
   });
 
   it('tries a failed file again with a newer renderer', async () => {
     const bad = target('bad.stl', Buffer.from('nothing here'));
     await generateThumbnails(out, [bad]);
-    writeFileSync(path.join(out, `${bad.hash}.failed`), `${RENDERER_VERSION - 1}\n`);
+    writeFileSync(failedFile(out, bad.hash), `${RENDERER_VERSION - 1}\n`);
 
     const summary = await generateThumbnails(out, [bad]);
 
@@ -145,7 +143,7 @@ describe('generateThumbnails', () => {
     const second = await generateThumbnails(out, [{ ...gone, hash: 'a'.repeat(64) }]);
 
     expect(first.failed).toBe(1);
-    expect(existsSync(path.join(out, `${gone.hash}.failed`))).toBe(false);
+    expect(existsSync(failedFile(out, gone.hash))).toBe(false);
     expect(second.created).toBe(1);
   });
 
@@ -154,7 +152,7 @@ describe('generateThumbnails', () => {
 
     const small = await generateThumbnails(out, [stl], { maxBytes: 100 });
     expect(small).toEqual({ created: 0, failed: 0, skipped: 1 });
-    expect(existsSync(path.join(out, `${stl.hash}.failed`))).toBe(false);
+    expect(existsSync(failedFile(out, stl.hash))).toBe(false);
 
     const raised = await generateThumbnails(out, [stl], { maxBytes: 100_000 });
     expect(raised.created).toBe(1);
@@ -183,12 +181,10 @@ describe('generateThumbnails', () => {
     const single = target('one.stl', a);
     await generateThumbnails(out, [zip, single]);
 
-    expect(isPng(thumbnailPath(out, zip.hash))).toBe(true);
+    expect(isPng(pngPath(out, zip.hash))).toBe(true);
     // the plate view fills the picture differently than a single box
     expect(
-      readFileSync(thumbnailPath(out, zip.hash)).equals(
-        readFileSync(thumbnailPath(out, single.hash)),
-      ),
+      readFileSync(pngPath(out, zip.hash)).equals(readFileSync(pngPath(out, single.hash))),
     ).toBe(false);
   });
 
@@ -213,15 +209,15 @@ describe('generateThumbnails', () => {
     const summary = await generateThumbnails(out, [zip]);
 
     expect(summary.created).toBe(3);
-    const first = thumbnailPath(out, pieceThumbnailHash(zip.hash, 'a.stl'));
-    const second = thumbnailPath(out, pieceThumbnailHash(zip.hash, 'sub/b.stl'));
+    const first = pngPath(out, pieceThumbnailKey(zip.hash, 'a.stl'));
+    const second = pngPath(out, pieceThumbnailKey(zip.hash, 'sub/b.stl'));
     expect(isPng(first)).toBe(true);
     expect(isPng(second)).toBe(true);
     expect(readFileSync(first).equals(readFileSync(second))).toBe(false);
     // One piece alone looks like that model alone, not like the plate.
     const alone = target('alone.stl', a);
     await generateThumbnails(out, [alone]);
-    expect(readFileSync(first).equals(readFileSync(thumbnailPath(out, alone.hash)))).toBe(true);
+    expect(readFileSync(first).equals(readFileSync(pngPath(out, alone.hash)))).toBe(true);
   });
 
   it('does not draw the pieces again, and a bigger limit picks up a piece that was too big', async () => {
@@ -245,8 +241,7 @@ describe('generateThumbnails', () => {
     );
     await generateThumbnails(out, [zip]);
 
-    const has = (name: string) =>
-      existsSync(thumbnailPath(out, pieceThumbnailHash(zip.hash, name)));
+    const has = (name: string) => existsSync(pngPath(out, pieceThumbnailKey(zip.hash, name)));
     expect(has('p00.stl')).toBe(true);
     expect(has('p49.stl')).toBe(true);
     expect(has('p50.stl')).toBe(false);

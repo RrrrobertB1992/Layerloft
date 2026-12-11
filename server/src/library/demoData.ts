@@ -22,8 +22,11 @@ import { openZipModelEntry, readZipModelEntry } from './zip.js';
 /** Where the sample files are served from in the demo, next to `demo-data.json`. */
 const DEMO_SAMPLES_DIR = 'samples';
 
-/** Where the thumbnails of the samples are, in the demo's output folder. They are named `<hash>.png`. */
-export const DEMO_THUMBNAILS_DIR = 'thumbnails';
+/**
+ * Where the thumbnails of the samples are, in the demo's output folder, in the
+ * same layout as the data folder of the server (`thumbnailFolder`).
+ */
+export const DEMO_THUMBNAILS_DIR = 'files';
 
 /** The name of the file with the sample list, in the demo's output folder. */
 export const DEMO_DATA_FILE = 'demo-data.json';
@@ -109,7 +112,7 @@ async function exportPartInfo(
  * The same goes for each 3MF inside a sample zip (`demoPartInfoPath` and
  * `demoPartPicturePath`).
  *
- * A thumbnail of each sample is drawn into `thumbnails`, the same way the
+ * A thumbnail of each sample is drawn into `files`, the same way the
  * server draws them after a scan.
  *
  * Paths in the list are relative (`samples/traffic-cone.stl`), so the build

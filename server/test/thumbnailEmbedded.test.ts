@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isUsablePng, readEmbeddedPicture } from '../src/thumbnails/embedded.js';
-import { generateThumbnails, thumbnailPath } from '../src/thumbnails/generate.js';
-import { pieceThumbnailHash } from '../src/thumbnails/pieceHash.js';
+import { generateThumbnails } from '../src/thumbnails/generate.js';
+import { pngPath } from './helpers/thumbs.js';
+import { pieceThumbnailKey } from '../src/thumbnails/pieceHash.js';
 import { encodePng } from '../src/thumbnails/png.js';
 import { modelXml, TRIANGLE_MESH } from './helpers/mesh.js';
 import { makeZip } from './helpers/zip.js';
@@ -171,7 +172,7 @@ describe('thumbnails from the picture of a 3MF', () => {
       ),
     ]);
     expect(summary).toEqual({ created: 1, failed: 0, skipped: 0 });
-    expect(readFileSync(thumbnailPath(out(), hash)).equals(picture)).toBe(true);
+    expect(readFileSync(pngPath(out(), hash)).equals(picture)).toBe(true);
   });
 
   it('does not need a model, and has no size limit, as the model is not read', async () => {
@@ -181,7 +182,7 @@ describe('thumbnails from the picture of a 3MF', () => {
       maxBytes: 1000,
     });
     expect(summary.created).toBe(1);
-    expect(existsSync(thumbnailPath(out(), hash))).toBe(true);
+    expect(existsSync(pngPath(out(), hash))).toBe(true);
   });
 
   it('draws the model when the picture can not be used', async () => {
@@ -197,7 +198,7 @@ describe('thumbnails from the picture of a 3MF', () => {
       ),
     ]);
     expect(summary.created).toBe(1);
-    const saved = readFileSync(thumbnailPath(out(), hash));
+    const saved = readFileSync(pngPath(out(), hash));
     // A picture that Layerloft drew itself is 512 pixels wide.
     expect(saved.readUInt32BE(16)).toBe(512);
   });
@@ -212,7 +213,7 @@ describe('thumbnails from the picture of a 3MF', () => {
     `<resources><object id="1">${TRIANGLE_MESH}</object></resources><build><item objectid="1"/></build>`,
   );
   const pieceFile = (zipTarget: { hash: string }, name: string) =>
-    thumbnailPath(out(), pieceThumbnailHash(zipTarget.hash, name));
+    pngPath(out(), pieceThumbnailKey(zipTarget.hash, name));
 
   it('gives a zip that holds a single 3MF the picture of that 3MF, and the piece too', async () => {
     const picture = png(64, [10, 200, 10]);
@@ -220,7 +221,7 @@ describe('thumbnails from the picture of a 3MF', () => {
     const summary = await generateThumbnails(out(), [zipTarget]);
 
     expect(summary.created).toBe(2);
-    expect(readFileSync(thumbnailPath(out(), zipTarget.hash)).equals(picture)).toBe(true);
+    expect(readFileSync(pngPath(out(), zipTarget.hash)).equals(picture)).toBe(true);
     expect(readFileSync(pieceFile(zipTarget, 'inner.3mf')).equals(picture)).toBe(true);
   });
 
@@ -235,7 +236,7 @@ describe('thumbnails from the picture of a 3MF', () => {
 
     expect(readFileSync(pieceFile(zipTarget, 'a.3mf')).equals(green)).toBe(true);
     expect(readFileSync(pieceFile(zipTarget, 'b.3mf')).equals(blue)).toBe(true);
-    const plate = readFileSync(thumbnailPath(out(), zipTarget.hash));
+    const plate = readFileSync(pngPath(out(), zipTarget.hash));
     expect(plate.equals(green) || plate.equals(blue)).toBe(false);
     expect(plate.readUInt32BE(16)).toBe(512);
   });
@@ -247,7 +248,7 @@ describe('thumbnails from the picture of a 3MF', () => {
     await generateThumbnails(out(), [zipTarget]);
 
     expect(readFileSync(pieceFile(zipTarget, 'a.3mf')).readUInt32BE(16)).toBe(512);
-    expect(readFileSync(thumbnailPath(out(), zipTarget.hash)).readUInt32BE(16)).toBe(512);
+    expect(readFileSync(pngPath(out(), zipTarget.hash)).readUInt32BE(16)).toBe(512);
   });
 
   it('leaves a 3MF piece over the size limit without a thumbnail', async () => {

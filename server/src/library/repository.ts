@@ -11,7 +11,7 @@ import type {
   Tag,
 } from '@layerloft/shared';
 import type { Db } from '../db/database.js';
-import { pieceThumbnailHash } from '../thumbnails/pieceHash.js';
+import { pieceThumbnailKey } from '../thumbnails/pieceHash.js';
 import { tagsOfAllModels } from './tags.js';
 
 interface FolderRow {
@@ -284,7 +284,7 @@ export function listModels(db: Db, status?: ModelStatus): Model[] {
       id: row.id,
       name: row.name,
       size: row.size,
-      thumbnail: pieceThumbnailHash(file.hash, row.name),
+      thumbnail: pieceThumbnailKey(file.hash, row.name),
     }));
     files.push(toModelFile(file, parts));
     filesByModel.set(file.modelId, files);

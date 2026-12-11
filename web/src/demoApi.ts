@@ -9,10 +9,17 @@ import {
   type SamplesResponse,
   type Tag,
   type TagSummary,
+  thumbnailFolder,
 } from '@layerloft/shared';
 import type { LibraryApi } from './api';
 
 const NOT_IN_DEMO = 'This is not available in the demo.';
+
+/** Where the demo keeps the thumbnail with this name (see `thumbnailFolder`). A name without one gives a 404. */
+function demoThumbnailUrl(key: string): string {
+  const folder = thumbnailFolder(key);
+  return folder === null ? 'files/no-thumbnail.png' : `files/${folder}/thumbnail.png`;
+}
 
 function unavailable(): Promise<never> {
   return Promise.reject(new Error(NOT_IN_DEMO));
@@ -134,9 +141,9 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     fileUrl: (file) => file.path,
     // The pieces of the sample zips are unpacked into the demo when it is built.
     partUrl: (_file, part) => demoPartPath(part),
-    // The demo's thumbnails are drawn when it is built, one per file hash.
-    thumbnailUrl: (model) => `thumbnails/${model.hash}.png`,
-    partThumbnailUrl: (part) => `thumbnails/${part.thumbnail}.png`,
+    // The demo's thumbnails are drawn when it is built, in the folder of each file.
+    thumbnailUrl: (model) => demoThumbnailUrl(model.hash),
+    partThumbnailUrl: (part) => demoThumbnailUrl(part.thumbnail),
   };
   return api;
 }
