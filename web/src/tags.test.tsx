@@ -451,10 +451,12 @@ describe('tags in settings', () => {
 });
 
 describe('demo api', () => {
-  it('has no tags and cannot change them', async () => {
+  it('cannot change tags', async () => {
     const api = createDemoApi();
-    expect(await api.listTags()).toEqual([]);
     await expect(api.createTag('A')).rejects.toThrow(/demo/);
+    await expect(api.renameTag(1, 'A')).rejects.toThrow(/demo/);
+    await expect(api.deleteTag(1)).rejects.toThrow(/demo/);
     await expect(api.addModelTag(1, 'A')).rejects.toThrow(/demo/);
+    await expect(api.removeModelTag(1, 1)).rejects.toThrow(/demo/);
   });
 });

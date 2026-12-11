@@ -1,10 +1,62 @@
-import { demoPartPath, type Model, type SamplesResponse } from '@layerloft/shared';
+import {
+  demoPartPath,
+  type Model,
+  type SamplesResponse,
+  type Tag,
+  type TagSummary,
+} from '@layerloft/shared';
 import type { LibraryApi } from './api';
 
 const NOT_IN_DEMO = 'This is not available in the demo.';
 
 function unavailable(): Promise<never> {
   return Promise.reject(new Error(NOT_IN_DEMO));
+}
+
+/**
+ * The tags the demo shows, and the sample models that have them. They exist
+ * only in the demo, so tags can be previewed. Nothing in the real library has
+ * them. `traffic-cone.obj` and `traffic-cone.stl` stay untagged on purpose, so
+ * the Untagged choice has something to show.
+ */
+const DEMO_TAGS: { tag: Tag; models: string[] }[] = [
+  {
+    tag: { id: 1, name: 'Traffic cone' },
+    models: [
+      'traffic-cone.3mf',
+      'traffic-cone-orca.3mf',
+      'traffic-cone-parts.zip',
+      'traffic-cone-all-in-one.zip',
+      'traffic-cone-materials.obj',
+      'traffic-cone-vertex-colors.obj',
+    ],
+  },
+  {
+    tag: { id: 2, name: 'Multicolor' },
+    models: [
+      'traffic-cone-vertex-colors.obj',
+      'traffic-cone-materials.obj',
+      'traffic-cone-orca.3mf',
+      'traffic-cone-all-in-one.zip',
+    ],
+  },
+  { tag: { id: 3, name: 'Print-tested' }, models: ['traffic-cone.3mf', 'traffic-cone-orca.3mf'] },
+];
+
+/** The sample models with the demo tags on them. */
+function withDemoTags(samples: Model[]): Model[] {
+  return samples.map((sample) => ({
+    ...sample,
+    tags: DEMO_TAGS.filter((entry) => entry.models.includes(sample.name)).map((entry) => entry.tag),
+  }));
+}
+
+/** The demo tags, with how many samples have each. */
+function demoTagSummaries(samples: Model[]): TagSummary[] {
+  return DEMO_TAGS.map(({ tag }) => ({
+    ...tag,
+    modelCount: samples.filter((sample) => sample.tags.some((t) => t.id === tag.id)).length,
+  })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -20,10 +72,10 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     if (!response.ok) {
       throw new Error(`The demo data could not be loaded (status ${response.status}).`);
     }
-    return ((await response.json()) as SamplesResponse).samples;
+    return withDemoTags(((await response.json()) as SamplesResponse).samples);
   }
 
-  return {
+  const api: LibraryApi = {
     listModels: () => Promise.resolve([]),
     listSamples: () => {
       samples ??= loadSamples();
@@ -43,7 +95,7 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     listNotes: () => Promise.resolve([]),
     getNotes: unavailable,
     setNotes: unavailable,
-    listTags: () => Promise.resolve([]),
+    listTags: async () => demoTagSummaries(await api.listSamples()),
     createTag: unavailable,
     renameTag: unavailable,
     deleteTag: unavailable,
@@ -58,4 +110,5 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     thumbnailUrl: (model) => `thumbnails/${model.hash}.png`,
     partThumbnailUrl: (part) => `thumbnails/${part.thumbnail}.png`,
   };
+  return api;
 }
