@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadDetailSize } from '../thumbnailSizes';
+import { loadPictureSize, loadPieceSize } from '../thumbnailSizes';
 import { ThumbnailSettings } from './ThumbnailSettings';
 
 afterEach(() => {
@@ -8,35 +8,48 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const select = () => screen.getByRole('combobox') as HTMLSelectElement;
+const picture = () => screen.getByLabelText('Picture on a model’s page') as HTMLSelectElement;
+const pieces = () =>
+  screen.getByLabelText('Pictures next to the pieces of a zip') as HTMLSelectElement;
 
 describe('ThumbnailSettings', () => {
-  it('offers five sizes, and starts at the smallest', () => {
+  it('has a choice for each, with five named sizes, starting at Tiny', () => {
     render(<ThumbnailSettings />);
 
-    expect([...select().options].map((option) => option.textContent)).toEqual([
-      '88 px',
-      '128 px',
-      '192 px',
-      '256 px',
-      '384 px',
-    ]);
-    expect(select().value).toBe('tiny');
+    for (const select of [picture(), pieces()]) {
+      expect([...select.options].map((option) => option.textContent)).toEqual([
+        'Tiny',
+        'Small',
+        'Medium',
+        'Large',
+        'Huge',
+      ]);
+      expect(select.value).toBe('tiny');
+    }
   });
 
-  it('saves the size that is chosen', () => {
+  it('saves each choice on its own', () => {
     render(<ThumbnailSettings />);
 
-    fireEvent.change(select(), { target: { value: 'large' } });
+    fireEvent.change(picture(), { target: { value: 'large' } });
 
-    expect(loadDetailSize()).toBe('large');
-    expect(select().value).toBe('large');
+    expect(loadPictureSize()).toBe('large');
+    expect(loadPieceSize()).toBe('tiny');
+    expect(picture().value).toBe('large');
+    expect(pieces().value).toBe('tiny');
+
+    fireEvent.change(pieces(), { target: { value: 'huge' } });
+
+    expect(loadPieceSize()).toBe('huge');
+    expect(loadPictureSize()).toBe('large');
   });
 
   it('starts from what was saved', () => {
-    window.localStorage.setItem('layerloft.detailThumbnailSize', 'huge');
+    window.localStorage.setItem('layerloft.pictureThumbnailSize', 'huge');
+    window.localStorage.setItem('layerloft.pieceThumbnailSize', 'small');
     render(<ThumbnailSettings />);
 
-    expect(select().value).toBe('huge');
+    expect(picture().value).toBe('huge');
+    expect(pieces().value).toBe('small');
   });
 });

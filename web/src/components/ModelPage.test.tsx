@@ -255,11 +255,12 @@ describe('the size of the pictures on the page', () => {
     expect(sizes()).toEqual(['5.5rem', '2.5rem']);
   });
 
-  it('follows the size chosen in Settings, for the picture and for the pieces', () => {
-    window.localStorage.setItem('layerloft.detailThumbnailSize', 'large');
+  it('follows the two sizes chosen in Settings, each on its own', () => {
+    window.localStorage.setItem('layerloft.pictureThumbnailSize', 'large');
+    window.localStorage.setItem('layerloft.pieceThumbnailSize', 'small');
     show([zip([[11, 'a.stl']])]);
 
-    expect(sizes()).toEqual(['16rem', '12rem']);
+    expect(sizes()).toEqual(['16rem', '5rem']);
   });
 });
 

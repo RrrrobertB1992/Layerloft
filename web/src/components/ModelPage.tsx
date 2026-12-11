@@ -1,5 +1,5 @@
 import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
-import { DETAIL_REM, loadDetailSize } from '../thumbnailSizes';
+import { loadPictureSize, loadPieceSize, PICTURE_REM, PIECE_REM } from '../thumbnailSizes';
 import { lazy, Suspense, useState, type CSSProperties } from 'react';
 import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../format';
 import { missingLabel } from './modelLabels';
@@ -261,7 +261,10 @@ function ModelDetail({
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   // The size is chosen in Settings, so it is read when the page opens.
-  const [sizes] = useState(() => DETAIL_REM[loadDetailSize()]);
+  const [sizes] = useState(() => ({
+    picture: PICTURE_REM[loadPictureSize()],
+    piece: PIECE_REM[loadPieceSize()],
+  }));
   const items = previewItems(model, urls);
   const viewableKeys = new Set(items.map((item) => item.key));
   // Until something is chosen, the first file or piece is shown, not all the pieces together.
