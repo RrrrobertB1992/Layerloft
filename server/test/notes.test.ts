@@ -81,10 +81,10 @@ describe('notes', () => {
     expect((await models())[0]!.hasNotes).toBe(false);
   });
 
-  it('allows 5,000 characters and refuses more, or control characters', async () => {
+  it('allows 1,000 characters and refuses more, or control characters', async () => {
     const model = await oneModel();
-    expect((await putNote(model.id, 'x'.repeat(5000))).statusCode).toBe(200);
-    expect((await putNote(model.id, 'x'.repeat(5001))).statusCode).toBe(400);
+    expect((await putNote(model.id, 'x'.repeat(1000))).statusCode).toBe(200);
+    expect((await putNote(model.id, 'x'.repeat(1001))).statusCode).toBe(400);
     expect((await putNote(model.id, 'bell\u0007')).statusCode).toBe(400);
     expect((await putNote(model.id, 'nul\u0000')).statusCode).toBe(400);
     expect((await putNote(model.id, 'tab\tand\nline')).statusCode).toBe(200);
@@ -95,7 +95,7 @@ describe('notes', () => {
   it('keeps the old note when a new one is refused', async () => {
     const model = await oneModel();
     await putNote(model.id, 'keep me');
-    await putNote(model.id, 'x'.repeat(5001));
+    await putNote(model.id, 'x'.repeat(1001));
     expect((await getNote(model.id)).json<NotesResponse>().notes).toBe('keep me');
   });
 
@@ -130,5 +130,23 @@ describe('notes', () => {
     const model = await oneModel();
     await putNote(model.id, 'hello');
     expect(readFileSync(path.join(library, 'cone.stl'), 'utf8')).toBe('solid cone');
+  });
+});
+
+describe('GET /api/notes', () => {
+  it('lists only the models that have a note', async () => {
+    writeFileSync(path.join(library, 'a.stl'), 'solid a');
+    writeFileSync(path.join(library, 'b.stl'), 'solid b');
+    await app.inject({ method: 'POST', url: '/api/folders', payload: { path: library } });
+    await app.inject({ method: 'POST', url: '/api/scan' });
+    const [a, b] = await models();
+    expect((await app.inject({ method: 'GET', url: '/api/notes' })).json()).toEqual({ notes: [] });
+    await putNote(b!.id, 'print slowly');
+    const listed = await app.inject({ method: 'GET', url: '/api/notes' });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json()).toEqual({ notes: [{ id: b!.id, notes: 'print slowly' }] });
+    await putNote(b!.id, '');
+    expect((await app.inject({ method: 'GET', url: '/api/notes' })).json()).toEqual({ notes: [] });
+    expect(a).toBeDefined();
   });
 });

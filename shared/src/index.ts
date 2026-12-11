@@ -166,8 +166,11 @@ export function cleanTagName(name: string): string | null {
   return cleaned;
 }
 
-/** The longest a note may be, in characters. */
-export const MAX_NOTES_LENGTH = 5000;
+/**
+ * The longest a note may be, in characters. Notes are short reminders. A
+ * long description is a different thing, and may come later.
+ */
+export const MAX_NOTES_LENGTH = 1000;
 
 // eslint-disable-next-line no-control-regex
 const NOTE_CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -184,6 +187,17 @@ export function cleanNotes(text: string): string | null {
     return null;
   }
   return cleaned;
+}
+
+/** One entry of `GET /api/notes`: the note of a model that has one. */
+export interface NoteEntry {
+  id: number;
+  notes: string;
+}
+
+/** Response body of `GET /api/notes`: every note, so the library can search them in the browser. */
+export interface AllNotesResponse {
+  notes: NoteEntry[];
 }
 
 /** Response body of `GET` and `PUT /api/models/:id/notes`. An empty string means no note. */

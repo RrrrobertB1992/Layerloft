@@ -1033,3 +1033,54 @@ button.file-link[aria-pressed='true'] {
   vertical-align: -2px;
   color: var(--text-muted);
 }
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.search-input {
+  flex: 1;
+  max-width: 28rem;
+  min-width: 0;
+}
+
+.search-clear {
+  padding: 0.15rem 0.55rem;
+  line-height: 1;
+}
+
+.search-count {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.search-reason {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-modes {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 0.5rem;
+}
+
+.search-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.search-mode .settings-help {
+  display: block;
+  margin: 0.1rem 0 0;
+}

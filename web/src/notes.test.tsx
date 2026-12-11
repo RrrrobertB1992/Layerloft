@@ -52,6 +52,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     removeFolder: vi.fn(),
     browse: vi.fn(),
     setFolderAutoScan: vi.fn(),
+    listNotes: vi.fn().mockResolvedValue([{ id: 1, notes: 'Prints at 0.12 mm' }]),
     getNotes: vi
       .fn()
       .mockImplementation(async (id: number) => (id === 1 ? 'Prints at 0.12 mm' : '')),
@@ -161,12 +162,12 @@ describe('notes on the model page', () => {
     expect(screen.queryByLabelText('Notes')).toBeNull();
   });
 
-  it('counts the characters out of 5,000 and stops at 5,000', async () => {
+  it('counts the characters out of 1,000 and stops at 1,000', async () => {
     await openModel(fakeApi(), 2);
     fireEvent.click(await screen.findByRole('button', { name: 'Add notes' }));
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'abc' } });
-    expect(screen.getByText(/3 of 5,000 characters/)).toBeTruthy();
-    expect(screen.getByLabelText('Notes').getAttribute('maxlength')).toBe('5000');
+    expect(screen.getByText(/3 of 1,000 characters/)).toBeTruthy();
+    expect(screen.getByLabelText('Notes').getAttribute('maxlength')).toBe('1000');
   });
 
   it('closes without asking when nothing changed, and asks before throwing changes away', async () => {
@@ -219,13 +220,13 @@ describe('notes on the model page', () => {
 
   it('shows the error and keeps what was typed when saving fails', async () => {
     const api = fakeApi({
-      setNotes: vi.fn().mockRejectedValue(new Error('a note is at most 5000 characters')),
+      setNotes: vi.fn().mockRejectedValue(new Error('a note is at most 1000 characters')),
     });
     await openModel(api, 2);
     fireEvent.click(await screen.findByRole('button', { name: 'Add notes' }));
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'keep this' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
-    await screen.findByText(/a note is at most 5000 characters/);
+    await screen.findByText(/a note is at most 1000 characters/);
     expect((screen.getByLabelText('Notes') as HTMLTextAreaElement).value).toBe('keep this');
   });
 

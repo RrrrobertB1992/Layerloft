@@ -9,7 +9,9 @@ import {
   type Model,
   type ModelsResponse,
   type ModelTagsResponse,
+  type NoteEntry,
   type NotesResponse,
+  type AllNotesResponse,
   type RemoveTagResponse,
   type Tag,
   type TagsResponse,
@@ -57,6 +59,8 @@ export interface LibraryApi {
   addModelTag(modelId: number, name: string): Promise<Tag[]>;
   /** Takes a tag off a model. Gives the model's tags. */
   removeModelTag(modelId: number, tagId: number): Promise<Tag[]>;
+  /** Every note that is not empty, to search in the browser. */
+  listNotes(): Promise<NoteEntry[]>;
   /** The note of a model. An empty string means none. */
   getNotes(modelId: number): Promise<string>;
   /** Saves the note of a model, replacing the old one. Gives the note as stored. */
@@ -153,6 +157,9 @@ export const httpApi: LibraryApi = {
       method: 'DELETE',
     });
     return body.tags;
+  },
+  async listNotes() {
+    return (await request<AllNotesResponse>('/api/notes')).notes;
   },
   async getNotes(modelId) {
     return (await request<NotesResponse>(`/api/models/${modelId}/notes`)).notes;
