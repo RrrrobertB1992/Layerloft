@@ -2,10 +2,18 @@ import { createWriteStream } from 'node:fs';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { demoPartMaterialsPath, demoPartPath, type SamplesResponse } from '@layerloft/shared';
+import {
+  demoInfoPath,
+  demoPartMaterialsPath,
+  demoPartPath,
+  demoPicturePath,
+  type FileInfoResponse,
+  type SamplesResponse,
+} from '@layerloft/shared';
 import { listSamples } from './samples.js';
 import { generateThumbnails } from '../thumbnails/generate.js';
 import { loadMaterials, readHeadOfZipEntry, zipReader } from '../thumbnails/materials.js';
+import { readThreeMfContents, readThreeMfPicture } from './threeMfInfo.js';
 import { openZipModelEntry } from './zip.js';
 
 /** Where the sample files are served from in the demo, next to `demo-data.json`. */
@@ -17,6 +25,35 @@ export const DEMO_THUMBNAILS_DIR = 'thumbnails';
 /** The name of the file with the sample list, in the demo's output folder. */
 export const DEMO_DATA_FILE = 'demo-data.json';
 
+/** Writes what a sample 3MF says about itself, and its project pictures, into the demo. A file that can't be read gets none. */
+async function exportFileInfo(outDir: string, file: { id: number; path: string }): Promise<void> {
+  let contents;
+  try {
+    contents = await readThreeMfContents(file.path);
+  } catch (error) {
+    console.warn(`Cannot read the information in ${file.path}: ${String(error)}`);
+    return;
+  }
+  const pictures = contents.pictures.map((picture, index) => ({
+    index,
+    name: picture.name.slice(picture.name.lastIndexOf('/') + 1),
+    size: picture.size,
+  }));
+  const response: FileInfoResponse = { info: contents.info, pictures };
+  const infoFile = path.join(outDir, demoInfoPath(file.id));
+  await mkdir(path.dirname(infoFile), { recursive: true });
+  await writeFile(infoFile, `${JSON.stringify(response, null, 2)}\n`);
+  for (const [index, entry] of contents.pictures.entries()) {
+    const data = await readThreeMfPicture(file.path, entry.name);
+    const picture = pictures[index];
+    if (data !== null && picture !== undefined) {
+      const target = path.join(outDir, demoPicturePath(file.id, picture));
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, data);
+    }
+  }
+}
+
 /**
  * Prepares the static demo: writes the list of sample models, as the real
  * server would answer `GET /api/samples`, to `demo-data.json` in `outDir`, and
@@ -26,6 +63,10 @@ export const DEMO_DATA_FILE = 'demo-data.json';
  *
  * The model files inside sample zips are unpacked too, one file each, so the
  * demo can show a piece without a server. They are named by `demoPartPath`.
+ *
+ * What each sample 3MF says about itself is written to `info/<id>.json`, and
+ * its project pictures are unpacked to `pictures/<id>/<number>.<type>` (see
+ * `demoInfoPath` and `demoPicturePath`), so the demo shows them without a server.
  *
  * A thumbnail of each sample is drawn into `thumbnails`, the same way the
  * server draws them after a scan.
@@ -63,6 +104,13 @@ export async function exportDemoData(samplesDir: string, outDir: string): Promis
             await writeFile(path.join(outDir, demoPartMaterialsPath(part)), materials);
           }
         }
+      }
+    }
+  }
+  for (const sample of samples) {
+    for (const file of sample.files) {
+      if (file.name.toLowerCase().endsWith('.3mf')) {
+        await exportFileInfo(outDir, file);
       }
     }
   }

@@ -1,5 +1,8 @@
 import {
+  demoInfoPath,
   demoPartPath,
+  demoPicturePath,
+  type FileInfoResponse,
   type Model,
   type SamplesResponse,
   type Tag,
@@ -102,6 +105,18 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     addModelTag: unavailable,
     removeModelTag: unavailable,
     subscribe: () => () => undefined,
+    // What the sample 3MF files say about themselves is read when the demo is built.
+    getFileInfo: async (file) => {
+      if (!file.name.toLowerCase().endsWith('.3mf')) {
+        return { info: null, pictures: [] };
+      }
+      const response = await fetch(demoInfoPath(file.id));
+      if (!response.ok) {
+        return { info: null, pictures: [] };
+      }
+      return (await response.json()) as FileInfoResponse;
+    },
+    pictureUrl: (file, picture) => demoPicturePath(file.id, picture),
     // The sample files are copied next to the page, and their paths are relative to it.
     fileUrl: (file) => file.path,
     // The pieces of the sample zips are unpacked into the demo when it is built.

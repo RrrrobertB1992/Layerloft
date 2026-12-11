@@ -9,7 +9,9 @@ import {
   LIBRARY_CHANGED_EVENT,
   MAX_NOTES_LENGTH,
   type AllNotesResponse,
+  type FileInfoResponse,
   MAX_TAG_NAME_LENGTH,
+  pictureContentType,
   type AddFolderRequest,
   type BrowseResponse,
   type FolderSummary,
@@ -45,6 +47,20 @@ import {
   setFolderAutoScan,
 } from './library/repository.js';
 import { getNotes, listNotes, setNotes, type NotesError } from './library/notes.js';
+import {
+  cachedPicturePath,
+  getFileInfo,
+  getPictureEntryName,
+  listFilesToRead,
+  readCachedPicture,
+  saveFileInfo,
+  writeCachedPicture,
+} from './library/fileInfo.js';
+import {
+  readThreeMfContents,
+  readThreeMfPicture,
+  type ThreeMfContents,
+} from './library/threeMfInfo.js';
 import { listSamples } from './library/samples.js';
 import {
   addTagToModel,
@@ -98,6 +114,12 @@ export interface ServerOptions {
   thumbnailsDir?: string;
   /** The biggest model that gets a thumbnail. Default 50 MB. */
   thumbnailMaxBytes?: number;
+  /**
+   * Where project pictures from 3MF files are kept after they are first shown,
+   * outside the model folders, in a folder for each file (see
+   * `cachedPicturePath`). Without it they are unpacked again every time.
+   */
+  filesDir?: string;
 }
 
 function normalizeExtensions(extensions: readonly string[]): string[] {
@@ -130,6 +152,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
   app.addHook('onReady', async () => {
     // Models scanned before, and the samples, may have no thumbnail yet.
     void drawThumbnails();
+    void readFileInfo();
   });
 
   app.addHook('onClose', async () => {
@@ -220,6 +243,56 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
   }
 
+  let readingInfo = false;
+  let readInfoAgain = false;
+
+  /**
+   * Reads what each new or changed 3MF says about itself and keeps it in the
+   * database, in the background. One run at a time. A file that cannot be
+   * read is remembered as such, so it is not tried again on every scan.
+   */
+  async function readFileInfo(): Promise<void> {
+    if (closing) {
+      return;
+    }
+    if (readingInfo) {
+      readInfoAgain = true;
+      return;
+    }
+    readingInfo = true;
+    try {
+      do {
+        readInfoAgain = false;
+        let saved = false;
+        for (const file of listFilesToRead(db)) {
+          if (closing) {
+            break;
+          }
+          let contents: ThreeMfContents | null = null;
+          try {
+            contents = await readThreeMfContents(file.path);
+          } catch (error) {
+            app.log.warn(`Cannot read the information in ${file.path}: ${String(error)}`);
+          }
+          // The file may have changed or gone while it was read. A newer scan reads it again.
+          if (closing || getFileRecord(db, file.id)?.hash !== file.hash) {
+            continue;
+          }
+          saveFileInfo(db, file, contents, new Date());
+          saved = true;
+        }
+        if (saved) {
+          // Open pages ask for the information of the file again.
+          notifyChanged();
+        }
+      } while (readInfoAgain && !closing);
+    } catch (error) {
+      app.log.error(error, 'Reading 3MF information failed');
+    } finally {
+      readingInfo = false;
+    }
+  }
+
   async function runAutoScan(): Promise<void> {
     if (scanning) {
       rescanWanted = true;
@@ -235,6 +308,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         notifyChanged();
       }
       void drawThumbnails();
+      void readFileInfo();
     } catch (error) {
       app.log.error(error, 'The automatic scan failed');
     } finally {
@@ -824,6 +898,137 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     },
   );
 
+  /** What a sample 3MF says about itself. Samples never change while the server runs, so it is read once. */
+  const sampleContents = new Map<number, Promise<ThreeMfContents | null>>();
+  function contentsOfSample(fileId: number, filePath: string): Promise<ThreeMfContents | null> {
+    let contents = sampleContents.get(fileId);
+    if (contents === undefined) {
+      contents = readThreeMfContents(filePath).catch(() => null);
+      sampleContents.set(fileId, contents);
+    }
+    return contents;
+  }
+
+  /** The 3MF file of a library or sample file id, with its hash, and its size if it is in the library. */
+  async function locateInfoFile(
+    id: number,
+  ): Promise<{ path: string; hash: string; size: number | undefined } | undefined> {
+    const filePath = await servableFilePath(id);
+    if (filePath === undefined) {
+      return undefined;
+    }
+    if (id < 0) {
+      const sample = (await sampleList())
+        .flatMap((model) => model.files)
+        .find((file) => file.id === id);
+      return sample === undefined
+        ? undefined
+        : { path: filePath, hash: sample.hash, size: undefined };
+    }
+    const record = getFileRecord(db, id);
+    return record === null ? undefined : { path: filePath, hash: record.hash, size: record.size };
+  }
+
+  /**
+   * What a 3MF says about itself and which pictures are stored in its project,
+   * read from the database where the scan keeps it. No picture bytes are in the
+   * answer: each is loaded from `/api/files/:id/pictures/:index`.
+   */
+  app.get<{ Params: { id: number } }>(
+    '/api/files/:id/info',
+    contentParams,
+    async (request, reply): Promise<FileInfoResponse | void> => {
+      const { id } = request.params;
+      if (id < 0) {
+        const file = (await sampleList()).flatMap((model) => model.files).find((f) => f.id === id);
+        if (file === undefined) {
+          return reply.code(404).send({ error: 'that file is not in the library' });
+        }
+        const contents = file.name.toLowerCase().endsWith('.3mf')
+          ? await contentsOfSample(id, file.path)
+          : null;
+        return {
+          info: contents?.info ?? null,
+          pictures: (contents?.pictures ?? []).map((picture, index) => ({
+            index,
+            name: picture.name.slice(picture.name.lastIndexOf('/') + 1),
+            size: picture.size,
+          })),
+        };
+      }
+      if (getFileRecord(db, id) === null) {
+        return reply.code(404).send({ error: 'that file is not in the library' });
+      }
+      return getFileInfo(db, id);
+    },
+  );
+
+  /**
+   * One picture stored in a 3MF's project. The picture is found by the file id
+   * and its number in the list, never by a name from the request. It is
+   * unpacked from the 3MF the first time and kept in the picture cache, outside
+   * the model folders, so later requests do not open the 3MF again. The 3MF is
+   * only read.
+   */
+  app.get<{ Params: { id: number; index: number } }>(
+    '/api/files/:id/pictures/:index',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id', 'index'],
+          properties: { id: { type: 'integer' }, index: { type: 'integer', minimum: 0 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id, index } = request.params;
+      const located = await locateInfoFile(id);
+      if (located === undefined) {
+        return reply.code(404).send({ error: 'that file is not in the library' });
+      }
+      const entryName =
+        id < 0
+          ? ((await contentsOfSample(id, located.path))?.pictures[index]?.name ?? null)
+          : getPictureEntryName(db, id, index);
+      if (entryName === null) {
+        return reply.code(404).send({ error: 'no such picture' });
+      }
+      const size = await regularFileSize(located.path);
+      if (size === null) {
+        return reply.code(404).send({ error: 'the file is no longer there' });
+      }
+
+      const cacheFile =
+        options.filesDir === undefined
+          ? null
+          : cachedPicturePath(options.filesDir, located.hash, index, entryName);
+      let data = cacheFile === null ? null : await readCachedPicture(cacheFile);
+      if (data === null) {
+        try {
+          data = await readThreeMfPicture(located.path, entryName);
+        } catch {
+          data = null;
+        }
+        if (data === null) {
+          return reply.code(404).send({ error: 'that picture could not be read' });
+        }
+        // A file that changed since the scan may hold another picture now. It is not cached.
+        if (cacheFile !== null && (located.size === undefined || located.size === size)) {
+          await writeCachedPicture(cacheFile, data).catch((error: unknown) =>
+            app.log.warn(`Cannot keep a picture in the cache: ${String(error)}`),
+          );
+        }
+      }
+      return reply
+        .header('Content-Type', pictureContentType(entryName) ?? 'application/octet-stream')
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', "default-src 'none'; sandbox")
+        .header('Cache-Control', 'no-cache')
+        .send(data);
+    },
+  );
+
   app.get<{ Params: { hash: string } }>(
     '/api/thumbnails/:hash',
     { schema: { params: { type: 'object', properties: { hash: { type: 'string' } } } } },
@@ -862,6 +1067,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         notifyChanged();
       }
       void drawThumbnails();
+      void readFileInfo();
       return { summary };
     } finally {
       scanFinished();
