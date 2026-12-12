@@ -201,5 +201,5 @@ The rest can be done in any order.
 
 - [x] Sample models: the traffic cone as STL, OBJ, 3MF, a zip of its three parts, and a 3MF saved by OrcaSlicer, colored OBJs (by vertices, and by a `.mtl` file), and one zip with every case together (all formats, colored OBJs, a shared and a missing `.mtl`). The online demo unpacks the `.mtl` files of sample zips too, so colors show there
 - [x] Samples hide automatically once your own models appear, with a switch to show them again
-- [ ] Test fixtures for broken or unusual files: an empty file, a truncated STL, a zip with no models
+- [x] Test fixtures for broken or unusual files: empty files of every type, a truncated STL, 3MF, and zip, zips with no models or pictures only, and a text file called `.zip`. Made from a few bytes inside the tests (no files committed). They check that the scan lists what it can, reports what it can't read, and does not try again on every scan.
 - [ ] Browser-level tests for the UI (idea)
