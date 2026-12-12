@@ -2,6 +2,7 @@ import {
   LIBRARY_CHANGED_EVENT,
   type BrowseResponse,
   type FileInfoResponse,
+  type GcodeInfoResponse,
   type ProjectPicture,
   type Folder,
   type ModelFile,
@@ -79,6 +80,8 @@ export interface LibraryApi {
   getPartInfo(part: ModelPart): Promise<FileInfoResponse>;
   /** Where one project picture of a 3MF inside a zip can be loaded from. */
   partPictureUrl(part: ModelPart, picture: ProjectPicture): string;
+  /** What the slicer wrote about the print in a G-code file. Nothing for other files. */
+  getGcodeInfo(file: ModelFile): Promise<GcodeInfoResponse>;
   /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
   thumbnailUrl(model: Model): string;
   /** Where the thumbnail of a piece of a zip is. */
@@ -198,6 +201,9 @@ export const httpApi: LibraryApi = {
   },
   partPictureUrl(part, picture) {
     return `/api/parts/${part.id}/pictures/${picture.index}`;
+  },
+  async getGcodeInfo(file) {
+    return await request<GcodeInfoResponse>(`/api/files/${file.id}/gcode`);
   },
   thumbnailUrl(model) {
     return `/api/thumbnails/${model.hash}`;

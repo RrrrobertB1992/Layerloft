@@ -224,6 +224,13 @@ describe('the preview on the model page', () => {
     expect(loadModelObject).not.toHaveBeenCalled();
   });
 
+  it('says that G-code is not shown in 3D', () => {
+    show([file(1, 'cone.gcode')]);
+
+    expect(screen.getByText(/G-code can’t be shown in 3D/)).toBeTruthy();
+    expect(loadModelObject).not.toHaveBeenCalled();
+  });
+
   it.each([['parts.zip'], ['cone.step']])('says %s has nothing to preview yet', (name) => {
     show([file(1, name)]);
 

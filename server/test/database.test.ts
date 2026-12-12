@@ -188,10 +188,11 @@ describe('migration 4 (zip models)', () => {
 
     expect(raw.pragma('user_version', { simple: true })).toBe(migrations.length);
     expect(raw.prepare('SELECT path, extensions FROM folders ORDER BY path').all()).toEqual([
-      { path: '/a', extensions: '.stl,.3mf,.zip' },
-      { path: '/b', extensions: '.stl,.zip,.obj' },
-      { path: '/c', extensions: '.zip' },
-      { path: '/d', extensions: '.stl,.myzip,.zip' },
+      // Later migrations run too, so .gcode is added after .zip.
+      { path: '/a', extensions: '.stl,.3mf,.zip,.gcode' },
+      { path: '/b', extensions: '.stl,.zip,.obj,.gcode' },
+      { path: '/c', extensions: '.zip,.gcode' },
+      { path: '/d', extensions: '.stl,.myzip,.zip,.gcode' },
     ]);
 
     raw.close();
@@ -213,5 +214,32 @@ describe('migration 4 (zip models)', () => {
 
     expect(db.prepare('SELECT * FROM model_parts').all()).toEqual([]);
     db.close();
+  });
+});
+
+describe('migration 9 (G-code files)', () => {
+  it('adds .gcode to existing folders that lack it, and leaves the others alone', () => {
+    const raw = new Database(':memory:');
+    raw.pragma('foreign_keys = ON');
+    for (const [index, sql] of migrations.slice(0, 8).entries()) {
+      raw.exec(sql);
+      raw.pragma(`user_version = ${index + 1}`);
+    }
+    const insert = raw.prepare(
+      `INSERT INTO folders (path, recursive, extensions, created_at) VALUES (?, 1, ?, 'now')`,
+    );
+    insert.run('/a', '.stl,.3mf,.zip');
+    insert.run('/b', '.gcode,.stl');
+    insert.run('/c', '.stl,.gcodex');
+
+    migrate(raw);
+
+    expect(raw.pragma('user_version', { simple: true })).toBe(migrations.length);
+    expect(raw.prepare('SELECT path, extensions FROM folders ORDER BY path').all()).toEqual([
+      { path: '/a', extensions: '.stl,.3mf,.zip,.gcode' },
+      { path: '/b', extensions: '.gcode,.stl' },
+      { path: '/c', extensions: '.stl,.gcodex,.gcode' },
+    ]);
+    raw.close();
   });
 });

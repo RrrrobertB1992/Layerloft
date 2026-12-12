@@ -429,6 +429,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           loadFileInfo={api.getFileInfo}
           pictureUrl={api.pictureUrl}
           loadPartInfo={api.getPartInfo}
+          loadGcodeInfo={api.getGcodeInfo}
           partPictureUrl={api.partPictureUrl}
           retryKey={changeCount}
         />

@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isThumbnailKey, thumbnailFolder, type ModelPartInfo } from '@layerloft/shared';
 import { findZipPicture, openZipModelEntry, openZipPictureEntry } from '../library/zip.js';
+import { readGcodePicture } from '../library/gcode.js';
 import { isUsablePicture, readEmbeddedPicture } from './embedded.js';
 import { MeshError, parseObj, parseStl, type Mesh } from './mesh.js';
 import { encodePng } from './png.js';
@@ -232,7 +233,7 @@ async function zipPicture(target: ThumbnailTarget): Promise<Buffer | null> {
 }
 
 /**
- * The picture for a whole target: its own for a 3MF, and for a zip, a picture
+ * The picture for a whole target: its own for a 3MF or a G-code file, and for a zip, a picture
  * the zip holds, else the one of its only piece if it holds a single 3MF.
  * Null if there is none to use.
  */
@@ -240,6 +241,14 @@ async function targetPicture(target: ThumbnailTarget, maxBytes: number): Promise
   const extension = path.extname(target.path).toLowerCase();
   if (extension === '.3mf') {
     return embeddedPicture(target.path);
+  }
+  if (extension === '.gcode') {
+    // G-code has no model to draw: only a picture the slicer stored in it.
+    try {
+      return await readGcodePicture(target.path);
+    } catch {
+      return null;
+    }
   }
   if (extension === '.zip') {
     const own = await zipPicture(target);
@@ -303,7 +312,9 @@ async function savePng(root: string, key: string, png: Uint8Array): Promise<void
  * them, uses that picture (the model is not read, so the size limit does not
  * apply). A zip that holds a picture of its own (PNG, JPEG, or WebP) uses it,
  * stored as it is, and one made before that rule gets its picture now (see
- * `THUMBNAIL_VERSION`). A zip that holds just one 3MF uses that 3MF's picture. Every other
+ * `THUMBNAIL_VERSION`). A zip that holds just one 3MF uses that 3MF's picture.
+ * A G-code file uses the picture its slicer stored at the top of it, if any,
+ * and is never drawn. Every other
  * model is drawn. Each piece of a zip also gets a thumbnail of its own, kept in
  * the folder of the zip (`pieceThumbnailKey`), made the same way. It only reads the model files. A model
  * that can't be drawn is remembered as failed, so it is not tried again on

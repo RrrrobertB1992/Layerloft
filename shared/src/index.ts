@@ -1,5 +1,7 @@
 /** Types and constants shared by the Layerloft server and web UI. */
 
+import { GCODE_EXTENSION } from './gcode.js';
+
 export const APP_NAME = 'Layerloft';
 
 /** File extensions treated as 3D models, whether they are loose files or inside a zip. */
@@ -14,10 +16,14 @@ export const DEFAULT_MODEL_EXTENSIONS: readonly string[] = [
 /** Extension of zip files. A zip with model files inside is one model. */
 export const ZIP_EXTENSION = '.zip';
 
-/** File extensions a newly added watched folder scans for. */
+/**
+ * File extensions a newly added watched folder scans for: models, zips, and
+ * G-code files (sliced prints, which have no model to draw).
+ */
 export const DEFAULT_FOLDER_EXTENSIONS: readonly string[] = [
   ...DEFAULT_MODEL_EXTENSIONS,
   ZIP_EXTENSION,
+  GCODE_EXTENSION,
 ];
 
 /** Response body of `GET /api/health`. */
@@ -326,6 +332,7 @@ export function demoPartMaterialsPath(part: { id: number }): string {
   return `parts/${part.id}.mtl`;
 }
 
+export * from './gcode.js';
 export * from './plate.js';
 export * from './threeMfInfo.js';
 
