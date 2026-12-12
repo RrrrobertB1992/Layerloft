@@ -78,6 +78,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     removeFolder: vi.fn(),
     browse: vi.fn(),
     setFolderAutoScan: vi.fn(),
+    updateFolder: vi.fn(),
     listNotes: vi.fn().mockResolvedValue([{ id: 2, notes: 'print slowly in white' }]),
     getNotes: vi.fn().mockResolvedValue(''),
     setNotes: vi.fn(),

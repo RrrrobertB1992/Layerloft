@@ -103,6 +103,7 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     addFolder: unavailable,
     removeFolder: unavailable,
     browse: unavailable,
+    updateFolder: unavailable,
     setFolderAutoScan: unavailable,
     // The demo has no notes, so there is nothing to search.
     listNotes: () => Promise.resolve([]),

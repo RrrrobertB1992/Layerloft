@@ -106,6 +106,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     removeFolder: vi.fn().mockResolvedValue({ removedModels: 142 }),
     browse: vi.fn().mockResolvedValue(home),
     setFolderAutoScan: vi.fn().mockResolvedValue(folderSummary()),
+    updateFolder: vi.fn(),
     listNotes: vi.fn().mockResolvedValue([]),
     getNotes: vi.fn().mockResolvedValue(''),
     setNotes: vi.fn(),

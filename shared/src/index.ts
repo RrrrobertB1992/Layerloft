@@ -59,9 +59,25 @@ export interface AddFolderRequest {
   autoScan?: boolean;
 }
 
-/** Request body of `PATCH /api/folders/:id`. */
+/**
+ * Request body of `PATCH /api/folders/:id`. Send the options to change, at
+ * least one. Narrowing a folder (no subfolders, fewer file types) removes the
+ * models that no watched folder covers any more from the library. No file is
+ * touched.
+ */
 export interface UpdateFolderRequest {
-  autoScan: boolean;
+  autoScan?: boolean;
+  recursive?: boolean;
+  /** File extensions with or without the leading dot. At least one. */
+  extensions?: string[];
+  /** Change nothing, and only say how many models would be removed. */
+  dryRun?: boolean;
+}
+
+/** Response body of `PATCH /api/folders/:id`. */
+export interface UpdateFolderResponse extends FolderSummary {
+  /** Models removed from the library because of the change (with `dryRun`, that would be). */
+  removedModels: number;
 }
 
 /** A watched folder with how many models Layerloft knows inside it. */

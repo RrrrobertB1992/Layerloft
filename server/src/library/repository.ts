@@ -158,6 +158,85 @@ export function listFolderSummaries(db: Db): Omit<FolderSummary, 'watching' | 'w
   });
 }
 
+/** True if a scan of the folder finds this file: it is inside, and has one of the folder's file types. */
+export function folderScans(folder: Folder, filePath: string): boolean {
+  return (
+    folderCovers(folder, filePath) &&
+    folder.extensions.includes(path.extname(filePath).toLowerCase())
+  );
+}
+
+/**
+ * Changes the options of a watched folder. Models whose files the folder found
+ * and that no watched folder scans any more are removed from the library, with
+ * their tags and notes, like when a folder is removed. A model with some files
+ * left keeps them. Only Layerloft's own database changes, never a model file.
+ * With `dryRun` nothing is changed, and the count says what would be removed.
+ * Returns null if there is no such folder.
+ */
+export function updateFolder(
+  db: Db,
+  id: number,
+  changes: { autoScan?: boolean; recursive?: boolean; extensions?: string[] },
+  dryRun = false,
+): { folder: Folder; removedModels: number } | null {
+  return db.transaction(() => {
+    const folders = listFolders(db);
+    const before = folders.find((folder) => folder.id === id);
+    if (before === undefined) {
+      return null;
+    }
+    const after: Folder = {
+      ...before,
+      autoScan: changes.autoScan ?? before.autoScan,
+      recursive: changes.recursive ?? before.recursive,
+      extensions: changes.extensions ?? before.extensions,
+    };
+    const now = folders.map((folder) => (folder.id === id ? after : folder));
+
+    const sources = new Map(
+      (
+        db.prepare('SELECT id, source FROM models').all() as { id: number; source: ModelSource }[]
+      ).map((row) => [row.id, row.source]),
+    );
+    const dropped = listFileRecords(db).filter(
+      (file) =>
+        sources.get(file.modelId) === 'scan' &&
+        folderCovers(before, file.path) &&
+        !now.some((folder) => folderScans(folder, file.path)),
+    );
+
+    const filesOfModel = new Map<number, number>();
+    for (const file of listFileRecords(db)) {
+      filesOfModel.set(file.modelId, (filesOfModel.get(file.modelId) ?? 0) + 1);
+    }
+    const droppedOfModel = new Map<number, number>();
+    for (const file of dropped) {
+      droppedOfModel.set(file.modelId, (droppedOfModel.get(file.modelId) ?? 0) + 1);
+    }
+    const removedModels = [...droppedOfModel].filter(
+      ([modelId, count]) => count === filesOfModel.get(modelId),
+    ).length;
+
+    if (!dryRun) {
+      db.prepare(
+        'UPDATE folders SET auto_scan = ?, recursive = ?, extensions = ? WHERE id = ?',
+      ).run(after.autoScan ? 1 : 0, after.recursive ? 1 : 0, after.extensions.join(','), id);
+      for (const file of dropped) {
+        db.prepare('DELETE FROM model_files WHERE id = ?').run(file.id);
+      }
+      for (const modelId of droppedOfModel.keys()) {
+        if (droppedOfModel.get(modelId) === filesOfModel.get(modelId)) {
+          db.prepare('DELETE FROM models WHERE id = ?').run(modelId);
+        } else {
+          refreshModel(db, modelId);
+        }
+      }
+    }
+    return { folder: dryRun ? before : after, removedModels };
+  })();
+}
+
 /**
  * Removes a watched folder, and removes from the library the files that were
  * found by scanning it, unless another watched folder also covers them. A model
@@ -228,13 +307,6 @@ export function addFolder(
     .prepare('SELECT * FROM folders WHERE id = ?')
     .get(result.lastInsertRowid) as FolderRow;
   return toFolder(row);
-}
-
-/** Turns automatic scanning of a folder on or off. Returns null if there is no such folder. */
-export function setFolderAutoScan(db: Db, id: number, autoScan: boolean): Folder | null {
-  db.prepare('UPDATE folders SET auto_scan = ? WHERE id = ?').run(autoScan ? 1 : 0, id);
-  const row = db.prepare('SELECT * FROM folders WHERE id = ?').get(id) as FolderRow | undefined;
-  return row === undefined ? null : toFolder(row);
 }
 
 /** Every file of every model, in the order they were added. */

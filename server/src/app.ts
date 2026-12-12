@@ -31,6 +31,7 @@ import {
   type TagNameRequest,
   type TagsResponse,
   type UpdateFolderRequest,
+  type UpdateFolderResponse,
   isGcodeName,
   type GcodeInfo,
   type GcodeInfoResponse,
@@ -51,7 +52,7 @@ import {
   listFolders,
   listModels,
   removeFolder,
-  setFolderAutoScan,
+  updateFolder,
 } from './library/repository.js';
 import { getNotes, listNotes, setNotes, type NotesError } from './library/notes.js';
 import {
@@ -539,25 +540,50 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         },
         body: {
           type: 'object',
-          required: ['autoScan'],
+          minProperties: 1,
           additionalProperties: false,
-          properties: { autoScan: { type: 'boolean' } },
+          properties: {
+            autoScan: { type: 'boolean' },
+            recursive: { type: 'boolean' },
+            dryRun: { type: 'boolean' },
+            extensions: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 50,
+              items: { type: 'string', pattern: '^\\.?[A-Za-z0-9]{1,16}$' },
+            },
+          },
         },
       },
     },
-    async (request, reply): Promise<FolderSummary | void> => {
-      const { autoScan } = request.body;
-      const folder = setFolderAutoScan(db, request.params.id, autoScan);
-      if (folder === null) {
+    async (request, reply): Promise<UpdateFolderResponse | void> => {
+      const { autoScan, recursive, extensions, dryRun = false } = request.body;
+      const result = updateFolder(
+        db,
+        request.params.id,
+        {
+          ...(autoScan === undefined ? {} : { autoScan }),
+          ...(recursive === undefined ? {} : { recursive }),
+          ...(extensions === undefined ? {} : { extensions: normalizeExtensions(extensions) }),
+        },
+        dryRun,
+      );
+      if (result === null) {
         return reply.code(404).send({ error: 'there is no watched folder with this id' });
       }
-      syncWatchers();
-      if (autoScan && options.watch === true) {
-        // Catch up on whatever changed while auto-scan was off.
-        scheduleAutoScan();
+      if (!dryRun) {
+        syncWatchers();
+        if (result.folder.autoScan && options.watch === true) {
+          // Catch up on whatever changed while auto-scan was off, or under the new options.
+          scheduleAutoScan();
+        }
+        notifyChanged();
       }
-      notifyChanged();
-      return folderSummaries().find((summary) => summary.id === folder.id);
+      const summary = folderSummaries().find((candidate) => candidate.id === result.folder.id);
+      if (summary === undefined) {
+        return reply.code(404).send({ error: 'there is no watched folder with this id' });
+      }
+      return { ...summary, removedModels: result.removedModels };
     },
   );
 
