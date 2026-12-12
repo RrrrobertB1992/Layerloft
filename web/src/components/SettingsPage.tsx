@@ -1,6 +1,7 @@
 import type { Folder, FolderSummary } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from '../api';
+import { FolderOptions } from './FolderOptions';
 import { FolderPicker } from './FolderPicker';
 import type { SearchMode } from '../search';
 import { PictureSettings } from './PictureSettings';
@@ -65,6 +66,7 @@ export function SettingsPage({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [optionsId, setOptionsId] = useState<number | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
@@ -114,6 +116,17 @@ export function SettingsPage({
     } catch (error) {
       setRemoveError(`Couldn’t change auto-scan for this folder. ${errorMessage(error)}`);
     }
+  }
+
+  async function optionsSaved(removedModels: number) {
+    setOptionsId(null);
+    setNote(
+      removedModels > 0
+        ? `Options saved. ${plural(removedModels, 'model')} removed from Layerloft. No files were deleted.`
+        : 'Options saved. Select Scan now to pick up new files.',
+    );
+    await load();
+    onLibraryChanged();
   }
 
   async function remove(folder: FolderSummary) {
@@ -200,17 +213,38 @@ export function SettingsPage({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmingId(folder.id);
-                    setRemoveError(null);
-                    setNote(null);
-                  }}
-                  aria-label={`Remove ${folder.path}`}
-                >
-                  Remove
-                </button>
+                <div className="folder-actions">
+                  <button
+                    type="button"
+                    aria-expanded={optionsId === folder.id}
+                    onClick={() => {
+                      setOptionsId(optionsId === folder.id ? null : folder.id);
+                      setNote(null);
+                    }}
+                    aria-label={`Options for ${folder.path}`}
+                  >
+                    Options
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingId(folder.id);
+                      setRemoveError(null);
+                      setNote(null);
+                    }}
+                    aria-label={`Remove ${folder.path}`}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+              {optionsId === folder.id && (
+                <FolderOptions
+                  folder={folder}
+                  update={(changes) => api.updateFolder(folder.id, changes)}
+                  onSaved={(removed) => void optionsSaved(removed)}
+                  onCancel={() => setOptionsId(null)}
+                />
               )}
             </li>
           ))}

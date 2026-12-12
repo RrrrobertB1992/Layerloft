@@ -73,6 +73,9 @@ describe('demo API', () => {
     await expect(api.addFolder('/models', true)).rejects.toThrow('not available in the demo');
     await expect(api.removeFolder(1)).rejects.toThrow('not available in the demo');
     await expect(api.setFolderAutoScan(1, true)).rejects.toThrow('not available in the demo');
+    await expect(api.updateFolder(1, { recursive: false })).rejects.toThrow(
+      'not available in the demo',
+    );
     await expect(api.browse()).rejects.toThrow('not available in the demo');
   });
 

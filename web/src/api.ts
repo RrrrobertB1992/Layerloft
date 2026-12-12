@@ -25,6 +25,8 @@ import {
   type ScanSummary,
   type ServerSettings,
   type SettingsResponse,
+  type UpdateFolderRequest,
+  type UpdateFolderResponse,
 } from '@layerloft/shared';
 
 /**
@@ -47,6 +49,12 @@ export interface LibraryApi {
   browse(path?: string): Promise<BrowseResponse>;
   /** Turns automatic scanning of a folder on or off. */
   setFolderAutoScan(id: number, autoScan: boolean): Promise<FolderSummary>;
+  /**
+   * Changes the options of a folder. Models that no watched folder covers any
+   * more are removed from the library (no file is touched). With `dryRun`
+   * nothing changes, and `removedModels` says how many would be removed.
+   */
+  updateFolder(id: number, changes: UpdateFolderRequest): Promise<UpdateFolderResponse>;
   /**
    * Calls `onChange` whenever the library or the watched folders change on the
    * server, for example after an automatic scan. Returns a function that stops
@@ -145,6 +153,9 @@ export const httpApi: LibraryApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ autoScan }),
     });
+  },
+  async updateFolder(id, changes) {
+    return await request<UpdateFolderResponse>(`/api/folders/${id}`, jsonBody('PATCH', changes));
   },
   subscribe(onChange) {
     // The browser reconnects by itself if the connection drops.

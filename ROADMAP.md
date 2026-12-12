@@ -11,7 +11,7 @@ Everything planned for Layerloft, grouped by area. Each feature is broken into p
 
 ## Suggested build order
 
-1. Watched-folder settings (area 5), so folders no longer need the API. Done, apart from changing a folder's other options and choosing file types.
+1. Watched-folder settings (area 5), so folders no longer need the API. Done, apart from the folder options, which are in a pull request.
 2. Multi-part model layout (area 3), before tags and the viewer depend on the old one.
 3. 3D viewer and thumbnails (area 8).
 4. Tags, notes, and search (area 9).
@@ -92,7 +92,7 @@ The rest can be done in any order.
   - [x] UI: list, add (with a check that the folder exists), and remove folders
   - [x] UI: per-folder "include subfolders" choice when adding
   - [x] UI: per-folder Auto-scan switch (see area 4)
-- [ ] Change a folder's other options after adding it, and choose file types
+- [~] Change a folder's other options after adding it, and choose file types. **Options** on a folder in Settings changes Include subfolders and the file types. Models that no watched folder covers any more are removed from the library after a warning that says how many (decided by the owner), and come back as new models if the option is turned on again.
 - [ ] Manual add, by reference: add a single file without watching its folder. Needs the folder-browser endpoint.
 - [ ] Manual add, by copying: copy the file into a Layerloft-managed folder
   - [ ] Decision: where the managed folder lives and who may write to it. This is the one place Layerloft writes model files, so AGENTS.md needs a rule for it first.
