@@ -5,7 +5,7 @@ import { ThumbnailSettings } from './ThumbnailSettings';
 
 const api = {
   getSettings: async () => ({ thumbnailMaxMb: 50 }),
-  saveSettings: async (settings: { thumbnailMaxMb: number }) => settings,
+  saveSettings: async (settings: { thumbnailMaxMb: number }) => ({ settings }),
 };
 
 afterEach(() => {

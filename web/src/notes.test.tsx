@@ -74,7 +74,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     getPartInfo: async () => ({ info: null, pictures: [] }),
     getGcodeInfo: async () => ({ info: null }),
     getSettings: async () => ({ thumbnailMaxMb: 50 }),
-    saveSettings: async (settings) => settings,
+    saveSettings: async (settings) => ({ settings }),
     partPictureUrl: (part, picture) => `/part-pictures/${part.id}/${picture.index}`,
     ...overrides,
   };
@@ -287,20 +287,21 @@ describe('demo api', () => {
       }),
     );
     const api = createDemoApi();
-    expect(await api.getNotes(-1)).toBe('');
+    // The sample is in the demo's watched folder as model 1. The sample itself can't have notes.
+    expect(await api.getNotes(1)).toBe('');
     expect(await api.listNotes()).toEqual([]);
 
-    expect(await api.setNotes(-1, '  Prints at 0.12 mm  ')).toBe('Prints at 0.12 mm');
+    expect(await api.setNotes(1, '  Prints at 0.12 mm  ')).toBe('Prints at 0.12 mm');
 
-    expect(await api.getNotes(-1)).toBe('Prints at 0.12 mm');
-    expect(await api.listNotes()).toEqual([{ id: -1, notes: 'Prints at 0.12 mm' }]);
-    expect((await api.listSamples())[0]?.hasNotes).toBe(true);
-    expect(await createDemoApi().getNotes(-1)).toBe('');
+    expect(await api.getNotes(1)).toBe('Prints at 0.12 mm');
+    expect(await api.listNotes()).toEqual([{ id: 1, notes: 'Prints at 0.12 mm' }]);
+    expect((await api.listModels())[0]?.hasNotes).toBe(true);
+    expect(await createDemoApi().getNotes(1)).toBe('');
 
-    await api.setNotes(-1, '');
-    expect((await api.listSamples())[0]?.hasNotes).toBe(false);
-    await expect(api.setNotes(-1, 'x'.repeat(1001))).rejects.toThrow(/too long/);
-    await expect(api.setNotes(-99, 'x')).rejects.toThrow(/isn’t in the demo/);
+    await api.setNotes(1, '');
+    expect((await api.listModels())[0]?.hasNotes).toBe(false);
+    await expect(api.setNotes(1, 'x'.repeat(1001))).rejects.toThrow(/too long/);
+    await expect(api.setNotes(-1, 'x')).rejects.toThrow(/not in the library/);
     vi.unstubAllGlobals();
   });
 });

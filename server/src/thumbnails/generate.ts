@@ -321,6 +321,46 @@ async function savePng(root: string, key: string, png: Uint8Array): Promise<void
  * every scan, until the renderer changes. A model over the size limit is not
  * remembered, so a bigger limit picks it up.
  */
+/**
+ * The size that must fit under the limit for a model to be drawn: the file, or
+ * for a zip its first piece (a zip whose pieces don't all fit shows its first).
+ * Null for a file that is never drawn, like G-code.
+ */
+function drawnSize(target: ThumbnailTarget & { size: number }): number | null {
+  if (path.extname(target.path).toLowerCase() === '.zip') {
+    return drawablePieces(target)[0]?.size ?? null;
+  }
+  return formatOf(target.path) === null ? null : target.size;
+}
+
+/**
+ * How many of `targets` have no thumbnail because they were over a limit of
+ * `fromBytes`, and fit under `toBytes`: the models a higher limit draws now.
+ */
+export async function countSkippedForSize(
+  dir: string,
+  targets: (ThumbnailTarget & { size: number })[],
+  fromBytes: number,
+  toBytes: number,
+): Promise<number> {
+  let count = 0;
+  for (const target of targets) {
+    const size = drawnSize(target);
+    const existing = thumbnailPath(dir, target.hash);
+    if (
+      size !== null &&
+      size > fromBytes &&
+      size <= toBytes &&
+      existing !== null &&
+      !(await exists(existing)) &&
+      !(await failedBefore(dir, target.hash))
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
 export async function generateThumbnails(
   dir: string,
   targets: ThumbnailTarget[],

@@ -105,9 +105,17 @@ describe('the settings API', () => {
     });
     const response = await put({ thumbnailMaxMb: 500 });
     expect(response.statusCode).toBe(200);
-    expect(response.json<SettingsResponse>().settings).toEqual({ thumbnailMaxMb: 500 });
-    expect((await app.inject({ method: 'GET', url: '/api/settings' })).json()).toEqual({
+    // Nothing was skipped for its size, so a higher limit draws nothing.
+    expect(response.json<SettingsResponse>()).toEqual({
       settings: { thumbnailMaxMb: 500 },
+      drawing: 0,
+    });
+    // A lower limit draws nothing either, and does not say so.
+    expect((await put({ thumbnailMaxMb: 40 })).json()).toEqual({
+      settings: { thumbnailMaxMb: 40 },
+    });
+    expect((await app.inject({ method: 'GET', url: '/api/settings' })).json()).toEqual({
+      settings: { thumbnailMaxMb: 40 },
     });
   });
 
@@ -141,8 +149,13 @@ describe('the settings API', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(existsSync(thumbnail)).toBe(false);
 
-    await put({ thumbnailMaxMb: 3 });
+    // 2 MB is not under 2, so that limit draws nothing yet.
+    expect((await put({ thumbnailMaxMb: 2 })).json<SettingsResponse>().drawing).toBe(0);
+    // The answer says that the skipped model is drawn now.
+    expect((await put({ thumbnailMaxMb: 3 })).json<SettingsResponse>().drawing).toBe(1);
     await vi.waitFor(() => expect(existsSync(thumbnail)).toBe(true), { timeout: 4_000 });
+    // Once it is drawn, a higher limit has nothing more to draw.
+    expect((await put({ thumbnailMaxMb: 10 })).json<SettingsResponse>().drawing).toBe(0);
 
     await put({ thumbnailMaxMb: 1 });
     await app.inject({ method: 'POST', url: '/api/scan' });

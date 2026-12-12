@@ -98,7 +98,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     getPartInfo: async () => ({ info: null, pictures: [] }),
     getGcodeInfo: async () => ({ info: null }),
     getSettings: async () => ({ thumbnailMaxMb: 50 }),
-    saveSettings: async (settings) => settings,
+    saveSettings: async (settings) => ({ settings }),
     partPictureUrl: (part, picture) => `/part-pictures/${part.id}/${picture.index}`,
     ...overrides,
   };
@@ -225,7 +225,7 @@ describe('search in the demo', () => {
     const api = createDemoApi();
     api.listModels = vi.fn().mockResolvedValue([]);
     api.listSamples = vi.fn().mockResolvedValue([sample, other]);
-    render(<App api={api} demo />);
+    render(<App api={api} />);
     await screen.findByText('sample-cone.stl');
     type('cube');
     expect(screen.queryByText('sample-cone.stl')).toBeNull();
@@ -328,7 +328,7 @@ describe('the way of searching', () => {
     const api = createDemoApi();
     api.listModels = vi.fn().mockResolvedValue([]);
     api.listSamples = vi.fn().mockResolvedValue([model(-1, 's.stl', { source: 'sample' })]);
-    render(<App api={api} demo />);
+    render(<App api={api} />);
     await screen.findByText('s.stl');
     goTo('#/settings');
     fireEvent.click(await screen.findByLabelText(/Search inside zips, no explanation/));

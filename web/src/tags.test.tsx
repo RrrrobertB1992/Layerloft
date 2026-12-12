@@ -79,7 +79,7 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     getPartInfo: async () => ({ info: null, pictures: [] }),
     getGcodeInfo: async () => ({ info: null }),
     getSettings: async () => ({ thumbnailMaxMb: 50 }),
-    saveSettings: async (settings) => settings,
+    saveSettings: async (settings) => ({ settings }),
     partPictureUrl: (part, picture) => `/part-pictures/${part.id}/${picture.index}`,
     ...overrides,
   };
@@ -373,25 +373,6 @@ describe('tags on the model page', () => {
     await screen.findByRole('heading', { name: /sample\.stl/ });
     expect(screen.queryByLabelText('Add a tag')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Tags' })).toBeNull();
-  });
-
-  it('can change the tags of a sample in the demo', async () => {
-    const tagged = model(-1, 'sample.stl', [calibration], { source: 'sample' });
-    render(
-      <App
-        demo
-        api={fakeApi({
-          listModels: vi.fn().mockResolvedValue([]),
-          listSamples: vi.fn().mockResolvedValue([tagged]),
-        })}
-      />,
-    );
-    await screen.findByText('sample.stl');
-    goTo('#/model/-1');
-    await screen.findByRole('heading', { name: 'Tags' });
-    expect(screen.getByText('Calibration')).toBeTruthy();
-    expect(screen.getByLabelText('Add a tag')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remove tag Calibration' })).toBeTruthy();
   });
 });
 

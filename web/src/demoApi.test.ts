@@ -2,7 +2,16 @@ import type { Model, ModelFile, ModelPart } from '@layerloft/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDemoApi } from './demoApi';
 
-const sample = { id: -1, name: 'traffic-cone.stl', source: 'sample' } as Model;
+const sample = {
+  id: -1,
+  name: 'traffic-cone.stl',
+  path: 'samples/traffic-cone.stl',
+  hash: 'h1',
+  source: 'sample',
+  status: 'present',
+  firstSeenAt: '2026-12-01T10:00:00.000Z',
+  files: [{ id: -1, name: 'traffic-cone.stl', path: 'samples/traffic-cone.stl' }],
+} as Model;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -59,24 +68,30 @@ describe('demo API', () => {
     expect(api.partThumbnailUrl(part)).toBe(`files/cd/${zip}/parts/${piece}/thumbnail.png`);
   });
 
-  it('has an empty library and no folders', async () => {
+  it('starts with the samples in a watched folder, already scanned', async () => {
+    stubFetch({ ok: true, json: () => Promise.resolve({ samples: [sample] }) });
     const api = createDemoApi();
 
-    expect(await api.listModels()).toEqual([]);
-    expect(await api.listFolders()).toEqual([]);
+    const [cone] = await api.listModels();
+    expect(cone).toMatchObject({
+      id: 1,
+      name: 'traffic-cone.stl',
+      path: '/home/demo/Models/traffic-cone.stl',
+      source: 'scan',
+    });
+    expect((await api.listFolders()).map((folder) => folder.path)).toEqual(['/home/demo/Models']);
+    // Its bytes are the sample file copied next to the page.
+    expect(api.fileUrl(cone!.files[0]!)).toBe('samples/traffic-cone.stl');
   });
 
-  it('refuses everything that would change or read the server', async () => {
+  it('refuses what the server would refuse, with a rejected promise', async () => {
+    stubFetch({ ok: true, json: () => Promise.resolve({ samples: [sample] }) });
     const api = createDemoApi();
 
-    await expect(api.scan()).rejects.toThrow('not available in the demo');
-    await expect(api.addFolder('/models', true)).rejects.toThrow('not available in the demo');
-    await expect(api.removeFolder(1)).rejects.toThrow('not available in the demo');
-    await expect(api.setFolderAutoScan(1, true)).rejects.toThrow('not available in the demo');
-    await expect(api.updateFolder(1, { recursive: false })).rejects.toThrow(
-      'not available in the demo',
-    );
-    await expect(api.browse()).rejects.toThrow('not available in the demo');
+    await expect(api.addFolder('/nowhere', true)).rejects.toThrow('not a folder');
+    await expect(api.removeFolder(9)).rejects.toThrow('not in the library');
+    await expect(api.addModelTag(-1, 'Sample')).rejects.toThrow('not in the library');
+    await expect(api.saveSettings({ thumbnailMaxMb: 600 })).rejects.toThrow('1 to 500');
   });
 
   it('listens for nothing, and can stop listening', () => {

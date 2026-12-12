@@ -7,7 +7,6 @@ import {
 } from '@layerloft/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryApi } from './api';
-import { DemoSettings } from './components/DemoNotes';
 import { EmptyState, type EmptyKind } from './components/EmptyState';
 import { SettingsPage } from './components/SettingsPage';
 import { ModelGrid } from './components/ModelGrid';
@@ -96,7 +95,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) {
+export function App({ api }: { api: LibraryApi }) {
   const [models, setModels] = useState<Model[] | null>(null);
   const [samples, setSamples] = useState<Model[]>([]);
   const [tagList, setTagList] = useState<TagSummary[]>([]);
@@ -259,11 +258,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
         : filter === 'duplicates'
           ? all.filter((m) => duplicates.has(m.id))
           : all.filter((m) => m.status === filter);
-  // Samples can't be tagged, so they are never counted as untagged. The demo is the exception:
-  // its samples have fixed demo tags, and some have none.
-  const isUntagged = (model: Model) =>
-    (demo || model.source !== 'sample') && model.tags.length === 0;
-  const untaggedCount = (demo ? samples : (models ?? [])).filter(isUntagged).length;
+  // Samples can't be tagged, so they are never counted as untagged.
+  const isUntagged = (model: Model) => model.source !== 'sample' && model.tags.length === 0;
+  const untaggedCount = (models ?? []).filter(isUntagged).length;
   // With a tag selected, a model must have every selected tag. Untagged is its own choice.
   const byTags = untaggedOnly
     ? byStatus.filter(isUntagged)
@@ -317,8 +314,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   }
 
   function notesEditingFor(model: Model | undefined): NotesEditing | undefined {
-    // Samples are not stored in the library, so they can't have notes. The demo keeps them in memory.
-    if (model === undefined || (!demo && model.source === 'sample')) {
+    // Samples are not stored in the library, so they can't have notes.
+    if (model === undefined || model.source === 'sample') {
       return undefined;
     }
     return {
@@ -333,8 +330,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   }
 
   function tagEditingFor(model: Model | undefined): TagEditing | undefined {
-    // Samples are not stored in the library, so they can't be tagged. The demo keeps tags in memory.
-    if (model === undefined || (!demo && model.source === 'sample')) {
+    // Samples are not stored in the library, so they can't be tagged.
+    if (model === undefined || model.source === 'sample') {
       return undefined;
     }
     return {
@@ -361,11 +358,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
               Scan finished: {summarizeScan(lastScan)}
             </span>
           )}
-          {!demo && (
-            <button type="button" onClick={() => void runScan()} disabled={scanning}>
-              {scanning ? 'Scanning…' : 'Scan now'}
-            </button>
-          )}
+          <button type="button" onClick={() => void runScan()} disabled={scanning}>
+            {scanning ? 'Scanning…' : 'Scan now'}
+          </button>
           {inSettings ? (
             <a className="button-link" href="#/">
               Library
@@ -413,17 +408,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
         </p>
       )}
 
-      {inSettings && demo && (
-        <DemoSettings
-          api={api}
-          searchMode={searchMode}
-          onSearchModeChange={chooseSearchMode}
-          onLibraryChanged={() => void refresh()}
-          changeCount={changeCount}
-        />
-      )}
-
-      {inSettings && !demo && (
+      {inSettings && (
         <SettingsPage
           api={api}
           hasSamples={samples.length > 0}
@@ -533,7 +518,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
             />
           )}
 
-          {onlySamples && !demo && (
+          {onlySamples && (
             <p className="notice notice-info">
               These are sample models. Add a watched folder in Settings and scan, and your own
               models will appear here instead.
