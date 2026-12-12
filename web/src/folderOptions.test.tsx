@@ -123,6 +123,17 @@ describe('FolderOptions', () => {
     expect(update.mock.calls[1]?.[0].dryRun).toBeUndefined();
   });
 
+  it('speaks of one model and its tags when only one would go', async () => {
+    setup(1);
+    fireEvent.click(box('Include subfolders'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save options' }));
+    const warning = await screen.findByRole('alert');
+    expect(warning.textContent).toBe(
+      'This removes 1 model from Layerloft’s library, with its tags and notes. Your file stays where it is. If you turn the option back on, the file comes back as a new model.',
+    );
+    expect(screen.getByRole('button', { name: 'Save and remove 1 model' })).toBeTruthy();
+  });
+
   it('asks again if the choices change after the warning', async () => {
     setup(1);
     fireEvent.click(box('Zip'));

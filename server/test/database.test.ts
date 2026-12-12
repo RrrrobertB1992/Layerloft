@@ -27,6 +27,7 @@ describe('openDatabase', () => {
       'file_info',
       'file_pictures',
       'folders',
+      'id_counters',
       'model_files',
       'model_parts',
       'model_tags',

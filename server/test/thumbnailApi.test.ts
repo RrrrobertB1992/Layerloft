@@ -212,10 +212,14 @@ describe('GET /api/thumbnails/:hash', () => {
     expect(response.rawPayload.subarray(1, 4).toString('ascii')).toBe('PNG');
   });
 
-  it('is 404 for a thumbnail that does not exist', async () => {
+  it('answers No content for a model that has no thumbnail, so the browser logs no error', async () => {
     start();
-    const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${'0'.repeat(64)}` });
-    expect(response.statusCode).toBe(404);
+    for (const key of ['0'.repeat(64), `${'0'.repeat(64)}/${'1'.repeat(64)}`]) {
+      const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${key}` });
+      expect(response.statusCode).toBe(204);
+      expect(response.body).toBe('');
+      expect(response.headers['cache-control']).toBe('no-cache');
+    }
   });
 
   it('only accepts a hash, so no other file can be asked for', async () => {
@@ -240,9 +244,9 @@ describe('GET /api/thumbnails/:hash', () => {
     }
   });
 
-  it('is 404 when there is no thumbnails folder', async () => {
+  it('answers No content when there is no thumbnails folder', async () => {
     start({ withThumbnails: false });
     const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${'0'.repeat(64)}` });
-    expect(response.statusCode).toBe(404);
+    expect(response.statusCode).toBe(204);
   });
 });

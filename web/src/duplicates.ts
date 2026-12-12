@@ -44,3 +44,20 @@ export function findDuplicates(models: readonly Model[]): Map<number, Model[]> {
     ]),
   );
 }
+
+/**
+ * The same models with identical copies next to each other: each group comes
+ * where its first model is in the given order, and keeps that order inside.
+ * Models without a copy stay where they are.
+ */
+export function groupCopies(models: readonly Model[], copies: Map<number, Model[]>): Model[] {
+  // A model's group is named by the lowest id among it and its copies.
+  const groupOf = (model: Model) =>
+    Math.min(model.id, ...(copies.get(model.id) ?? []).map((copy) => copy.id));
+  const groups = new Map<number, Model[]>();
+  for (const model of models) {
+    const key = groupOf(model);
+    groups.set(key, [...(groups.get(key) ?? []), model]);
+  }
+  return [...groups.values()].flat();
+}

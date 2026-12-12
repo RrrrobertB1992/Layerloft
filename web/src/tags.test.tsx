@@ -403,7 +403,11 @@ describe('tags in settings', () => {
     const renameTag = vi.fn().mockResolvedValue({ id: 2, name: 'Costumes' });
     await openSettings(fakeApi({ renameTag }));
     fireEvent.click(screen.getByRole('button', { name: 'Rename Cosplay' }));
-    fireEvent.change(screen.getByLabelText('New name for Cosplay'), {
+    // The cursor goes to the name field, with the old name selected.
+    const field = screen.getByLabelText('New name for Cosplay') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'Cosplay'.length]);
+    fireEvent.change(field, {
       target: { value: 'Costumes' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

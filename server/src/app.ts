@@ -39,6 +39,7 @@ import {
   MIN_THUMBNAIL_MAX_MB,
   type SettingsResponse,
   validThumbnailMaxMb,
+  isThumbnailKey,
 } from '@layerloft/shared';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -1338,9 +1339,15 @@ export function buildServer(options: ServerOptions): FastifyInstance {
 
   async function sendThumbnail(key: string, reply: FastifyReply): Promise<FastifyReply> {
     // Only hashes pick the file, so nothing else on disk can be asked for.
+    if (!isThumbnailKey(key)) {
+      return reply.code(404).send({ error: 'no thumbnail' });
+    }
+    // A model with no thumbnail, because it is too big or not drawn yet, is
+    // answered with No content and not an error, so the browser does not log
+    // one. The page shows the cube icon either way.
     const file = options.filesDir === undefined ? null : thumbnailPath(options.filesDir, key);
     if (file === null) {
-      return reply.code(404).send({ error: 'no thumbnail' });
+      return reply.code(204).header('Cache-Control', 'no-cache').send();
     }
     try {
       const data = await readFile(file);
@@ -1352,7 +1359,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         .header('Cache-Control', 'no-cache')
         .send(data);
     } catch {
-      return reply.code(404).send({ error: 'no thumbnail' });
+      return reply.code(204).header('Cache-Control', 'no-cache').send();
     }
   }
 

@@ -382,6 +382,14 @@ function replaceParts(db: Db, fileId: number, parts: ModelPartInfo[]): void {
   }
 }
 
+/**
+ * The next id for a new row: one more than the highest id ever given in that
+ * table (see migration 11), so a removed model's id is never given again.
+ */
+function nextId(table: 'models' | 'model_files'): string {
+  return `(SELECT last + 1 FROM id_counters WHERE name = '${table}')`;
+}
+
 /** Adds a new model that has one file. `parts` is the list of model files if that file is a zip. */
 export function insertModel(
   db: Db,
@@ -394,14 +402,14 @@ export function insertModel(
   db.transaction(() => {
     const result = db
       .prepare(
-        `INSERT INTO models (name, status, source, first_seen_at, last_seen_at, missing_since)
-         VALUES (?, 'present', ?, ?, ?, NULL)`,
+        `INSERT INTO models (id, name, status, source, first_seen_at, last_seen_at, missing_since)
+         VALUES (${nextId('models')}, ?, 'present', ?, ?, ?, NULL)`,
       )
       .run(file.name, source, timestamp, timestamp);
     const fileResult = db
       .prepare(
-        `INSERT INTO model_files (model_id, path, name, size, mtime_ms, hash, status, missing_since)
-         VALUES (?, ?, ?, ?, ?, ?, 'present', NULL)`,
+        `INSERT INTO model_files (id, model_id, path, name, size, mtime_ms, hash, status, missing_since)
+         VALUES (${nextId('model_files')}, ?, ?, ?, ?, ?, ?, 'present', NULL)`,
       )
       .run(result.lastInsertRowid, file.path, file.name, file.size, file.mtimeMs, file.hash);
     replaceParts(db, Number(fileResult.lastInsertRowid), parts);
