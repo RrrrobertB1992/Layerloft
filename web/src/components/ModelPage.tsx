@@ -29,9 +29,9 @@ const ModelViewer = lazy(() => import('./ModelViewer'));
 /** A zip with more pieces than this is not shown all at once. */
 const MAX_PLATE_PIECES = 50;
 
-function BackLink() {
+function BackLink({ href }: { href: string }) {
   return (
-    <a className="back-link" href="#/">
+    <a className="back-link" href={href}>
       ← Library
     </a>
   );
@@ -286,6 +286,7 @@ export function ModelPage({
   loadGcodeInfo,
   copies,
   retryKey = 0,
+  libraryHref = '#/',
 }: {
   model: Model | undefined;
   fileUrl: Urls['fileUrl'];
@@ -311,11 +312,13 @@ export function ModelPage({
   copies?: Model[] | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
+  /** Where the Library link goes: the library with the search and tab it had. */
+  libraryHref?: string;
 }) {
   if (model === undefined) {
     return (
       <section className="detail">
-        <BackLink />
+        <BackLink href={libraryHref} />
         <p className="notice notice-info">This model isn’t in your library.</p>
       </section>
     );
@@ -335,6 +338,7 @@ export function ModelPage({
       loadGcodeInfo={loadGcodeInfo}
       copies={copies}
       retryKey={retryKey}
+      libraryHref={libraryHref}
     />
   );
 }
@@ -353,6 +357,7 @@ function ModelDetail({
   loadGcodeInfo,
   copies,
   retryKey,
+  libraryHref,
 }: {
   model: Model;
   urls: Urls;
@@ -367,6 +372,7 @@ function ModelDetail({
   loadGcodeInfo: ((file: ModelFile) => Promise<GcodeInfoResponse>) | undefined;
   copies: Model[] | undefined;
   retryKey: number;
+  libraryHref: string;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   // The size is chosen in Settings, so it is read when the page opens.
@@ -395,7 +401,7 @@ function ModelDetail({
         } as CSSProperties
       }
     >
-      <BackLink />
+      <BackLink href={libraryHref} />
 
       <div className="detail-head">
         <div

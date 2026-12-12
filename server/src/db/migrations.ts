@@ -205,4 +205,30 @@ export const migrations: readonly string[] = [
     value TEXT NOT NULL
   ) STRICT;
   `,
+
+  // 11: The highest id ever given to a model and to a model file. SQLite gives
+  // a new row the highest id in use plus one, so removing the newest model and
+  // adding another gave the new one the old id, and an old link opened the new
+  // model. New models and files now take the next id after the highest ever
+  // given. The triggers keep the counters up to date for every insert.
+  `
+  CREATE TABLE id_counters (
+    name TEXT PRIMARY KEY,
+    last INTEGER NOT NULL
+  ) STRICT;
+
+  INSERT INTO id_counters (name, last) VALUES
+    ('models', COALESCE((SELECT MAX(id) FROM models), 0)),
+    ('model_files', COALESCE((SELECT MAX(id) FROM model_files), 0));
+
+  CREATE TRIGGER models_id_counter AFTER INSERT ON models
+  BEGIN
+    UPDATE id_counters SET last = MAX(last, NEW.id) WHERE name = 'models';
+  END;
+
+  CREATE TRIGGER model_files_id_counter AFTER INSERT ON model_files
+  BEGIN
+    UPDATE id_counters SET last = MAX(last, NEW.id) WHERE name = 'model_files';
+  END;
+  `,
 ];

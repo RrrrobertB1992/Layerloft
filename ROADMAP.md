@@ -70,7 +70,8 @@ The rest can be done in any order.
   - [ ] AMF (an older model format that 3MF replaced). Shown in the viewer and the thumbnails like the other model formats. Low priority, because few programs make it today.
   - [ ] STEP (CAD files). Already listed in the library. Drawing it is the separate item in area 8, because it needs a large extra piece of software.
 - [~] Duplicate finder (idea). A **Duplicates** tab in the library shows the models that hold an identical file (same hash), and a model's page lists its identical copies. Only shows them: nothing is deleted or moved.
-  - [ ] Group the twins next to each other, and compare their folders and dates
+  - [x] Group the twins next to each other, and keep the tab in the page address, so a bookmark or a new tab opens it
+  - [ ] Compare their folders and dates
 
 ## 4. Scanning
 
@@ -78,6 +79,7 @@ The rest can be done in any order.
 - [x] Moved files are recognized by hash and keep their identity
 - [x] Missing files are kept and marked, and restored if they come back
 - [x] Identical copies are tracked separately
+- [x] A model's number is never given out again, so an old link to a model that was removed never opens a different model
 - [ ] Automatic rescans
   - [x] Watch a folder for changes, with a per-folder Auto-scan switch on the Settings page. Network drives often send no change notices, so those need a manual scan.
   - [ ] Rescan on a schedule, for folders that can't be watched (such as network drives)

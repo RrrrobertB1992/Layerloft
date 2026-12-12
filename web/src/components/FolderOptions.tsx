@@ -131,9 +131,9 @@ export function FolderOptions({
       {extensions.size === 0 && <p className="settings-help">Pick at least one file type.</p>}
       {confirmRemoving !== null && (
         <p className="folder-confirm" role="alert">
-          This removes {models(confirmRemoving)} from Layerloft’s library, with their tags and
-          notes. Your files stay where they are. If you turn the option back on, the files come back
-          as new models.
+          {confirmRemoving === 1
+            ? 'This removes 1 model from Layerloft’s library, with its tags and notes. Your file stays where it is. If you turn the option back on, the file comes back as a new model.'
+            : `This removes ${models(confirmRemoving)} from Layerloft’s library, with their tags and notes. Your files stay where they are. If you turn the option back on, the files come back as new models.`}
         </p>
       )}
       {error !== null && (

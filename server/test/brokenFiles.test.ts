@@ -124,7 +124,7 @@ describe('empty files', () => {
 
     const empty = all.find((model) => model.name === 'empty.stl')!;
     const missing = await app.inject({ method: 'GET', url: `/api/thumbnails/${empty.hash}` });
-    expect(missing.statusCode).toBe(404);
+    expect(missing.statusCode).toBe(204);
   });
 
   it('are left alone by the next scan', async () => {

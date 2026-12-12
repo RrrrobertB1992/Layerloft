@@ -96,7 +96,7 @@ export interface LibraryApi {
   getSettings(): Promise<ServerSettings>;
   /** Saves the settings the server uses, and gives them back as saved. */
   saveSettings(settings: ServerSettings): Promise<ServerSettings>;
-  /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
+  /** Where the thumbnail of a model is, if it has one. A model without one gives No content (204), which the picture shows as an error, so the page shows the cube icon. */
   thumbnailUrl(model: Model): string;
   /** Where the thumbnail of a piece of a zip is. */
   partThumbnailUrl(part: ModelPart): string;

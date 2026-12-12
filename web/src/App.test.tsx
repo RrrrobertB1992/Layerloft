@@ -881,9 +881,13 @@ describe('model page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Missing/ }));
     expect(screen.queryByText('benchy.stl')).toBeNull();
 
+    expect(window.location.hash).toBe('#/?show=missing');
+
     goTo('#/model/9');
     expect(await screen.findByRole('heading', { name: 'lost.stl' })).toBeTruthy();
-    goTo('#/');
+    const back = screen.getByRole('link', { name: '← Library' });
+    expect(back.getAttribute('href')).toBe('#/?show=missing');
+    goTo(back.getAttribute('href')!);
 
     expect(await screen.findByRole('link', { name: 'lost.stl' })).toBeTruthy();
     expect(screen.queryByText('benchy.stl')).toBeNull();

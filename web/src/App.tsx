@@ -29,7 +29,7 @@ import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
 import { loadGridSize, saveGridSize, type SizeId } from './thumbnailSizes';
-import { findDuplicates } from './duplicates';
+import { findDuplicates, groupCopies } from './duplicates';
 
 type Filter = 'all' | 'present' | 'missing' | 'duplicates';
 type View = 'grid' | 'list';
@@ -73,7 +73,23 @@ function storeShowSamples(show: boolean): void {
 const SETTINGS_HASH = '#/settings';
 
 type Route =
-  { page: 'library'; query: string } | { page: 'settings' } | { page: 'model'; id: number };
+  | { page: 'library'; query: string; filter: Filter }
+  | { page: 'settings' }
+  | { page: 'model'; id: number };
+
+/** The tabs that are kept in the address as `show=`. All is the default and is left out. */
+function isShownFilter(value: string | null): value is Exclude<Filter, 'all'> {
+  return value === 'present' || value === 'missing' || value === 'duplicates';
+}
+
+/** The address of the library with this search and tab, like `#/?q=cone&show=duplicates`. */
+function libraryHash(query: string, filter: Filter): string {
+  const params = new URLSearchParams();
+  if (query !== '') params.set('q', query);
+  if (filter !== 'all') params.set('show', filter);
+  const text = params.toString();
+  return text === '' ? '#/' : `#/?${text}`;
+}
 
 const MODEL_ROUTE = /^#\/model\/(-?\d+)$/;
 
@@ -87,9 +103,15 @@ function readRoute(): Route {
   if (match?.[1] !== undefined) {
     return { page: 'model', id: Number(match[1]) };
   }
-  // The search is kept in the address, like `#/?q=cone`, so Back returns to it.
-  const query = hash.startsWith('#/?') ? new URLSearchParams(hash.slice(3)).get('q') : null;
-  return { page: 'library', query: query ?? '' };
+  // The search and the tab are kept in the address, like `#/?q=cone&show=duplicates`, so Back
+  // returns to them and a bookmark or a new tab opens them.
+  const params = new URLSearchParams(hash.startsWith('#/?') ? hash.slice(3) : '');
+  const show = params.get('show');
+  return {
+    page: 'library',
+    query: params.get('q') ?? '',
+    filter: isShownFilter(show) ? show : 'all',
+  };
 }
 
 function errorMessage(error: unknown): string {
@@ -104,7 +126,6 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [untaggedOnly, setUntaggedOnly] = useState(false);
   const [showSamples, setShowSamples] = useState(readStoredShowSamples);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
   const [view, setView] = useState<View>(readStoredView);
   const [gridSize, setGridSize] = useState<SizeId>(loadGridSize);
   const [sort, setSort] = useState<Sort>(loadSort);
@@ -115,6 +136,14 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [changeCount, setChangeCount] = useState(0);
   const [searchMode, setSearchMode] = useState<SearchMode>(loadSearchMode);
   const [notes, setNotesIndex] = useState<Map<number, string>>(new Map());
+
+  // The last address of the library, with its search and tab, so the Library links go back to it.
+  // Kept up to date while the library shows, during the render, so no second render is needed.
+  const [libraryAddress, setLibraryAddress] = useState('#/');
+  const shownLibrary = route.page === 'library' ? libraryHash(route.query, route.filter) : null;
+  if (shownLibrary !== null && shownLibrary !== libraryAddress) {
+    setLibraryAddress(shownLibrary);
+  }
 
   useEffect(() => {
     const onHashChange = () => setRoute(readRoute());
@@ -203,6 +232,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
 
   const inSettings = route.page === 'settings';
   const query = route.page === 'library' ? route.query : '';
+  const filter = route.page === 'library' ? route.filter : 'all';
   const words = searchWords(query);
   const searching = words.length > 0;
 
@@ -234,7 +264,13 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
 
   function changeQuery(next: string) {
     // Replaces the address, so typing does not fill the Back button with steps.
-    window.history.replaceState(null, '', next === '' ? '#/' : `#/?q=${encodeURIComponent(next)}`);
+    window.history.replaceState(null, '', libraryHash(next, filter));
+    setRoute(readRoute());
+  }
+
+  function changeFilter(next: Filter) {
+    // Like the search, a tab replaces the address instead of adding a step to Back.
+    window.history.replaceState(null, '', libraryHash(query, next));
     setRoute(readRoute());
   }
 
@@ -273,7 +309,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const matching = searching
     ? byTags.filter((model) => matchesSearch(model, words, notes.get(model.id), searchMode))
     : byTags;
-  const visible = sortModels(matching, sort);
+  const sorted = sortModels(matching, sort);
+  // In Duplicates, the copies of a model come together, so they can be compared.
+  const visible = filter === 'duplicates' ? groupCopies(sorted, duplicates) : sorted;
   // Which files inside zips made a model match, for the models that matched only that way.
   const reasons = new Map<number, string[]>();
   if (searching && searchMode === 'reason') {
@@ -367,7 +405,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
             </button>
           )}
           {inSettings ? (
-            <a className="button-link" href="#/">
+            <a className="button-link" href={libraryAddress}>
               Library
             </a>
           ) : (
@@ -456,6 +494,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           partPictureUrl={api.partPictureUrl}
           copies={duplicates.get(route.id)}
           retryKey={changeCount}
+          libraryHref={libraryAddress}
         />
       )}
 
@@ -468,7 +507,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
                   key={tab.filter}
                   type="button"
                   aria-pressed={filter === tab.filter}
-                  onClick={() => setFilter(tab.filter)}
+                  onClick={() => changeFilter(tab.filter)}
                 >
                   {tab.label} <span className="count">{tab.count}</span>
                 </button>

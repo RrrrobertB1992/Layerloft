@@ -1,5 +1,5 @@
 import { MAX_TAG_NAME_LENGTH, type TagSummary } from '@layerloft/shared';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { LibraryApi } from '../api';
 
 function errorMessage(error: unknown): string {
@@ -28,7 +28,16 @@ export function TagSettings({
   const [newName, setNewName] = useState('');
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameTo, setRenameTo] = useState('');
+  const renameInput = useRef<HTMLInputElement>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+
+  // Rename puts the cursor in the name field, with the old name selected, ready to type over.
+  useEffect(() => {
+    if (renamingId !== null) {
+      renameInput.current?.focus();
+      renameInput.current?.select();
+    }
+  }, [renamingId]);
 
   const load = useCallback(async () => {
     try {
@@ -124,6 +133,7 @@ export function TagSettings({
                 {renamingId === tag.id ? (
                   <form className="tag-add" onSubmit={(event) => void rename(event, tag)}>
                     <input
+                      ref={renameInput}
                       type="text"
                       value={renameTo}
                       maxLength={MAX_TAG_NAME_LENGTH}
