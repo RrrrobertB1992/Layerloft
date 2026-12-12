@@ -23,11 +23,11 @@ import {
   zipReasons,
   type SearchMode,
 } from './search';
-import { findDuplicates } from './duplicates';
 import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
 import { loadGridSize, saveGridSize, type SizeId } from './thumbnailSizes';
+import { findDuplicates } from './duplicates';
 
 type Filter = 'all' | 'present' | 'missing' | 'duplicates';
 type View = 'grid' | 'list';
