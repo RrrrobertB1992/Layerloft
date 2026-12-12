@@ -918,28 +918,8 @@ describe('demo mode', () => {
     });
   }
 
-  it('shows the samples, without a Scan now button or the add-a-folder hint', async () => {
-    render(<App api={demoApi()} demo />);
-
-    expect(await screen.findByRole('link', { name: 'traffic-cone.stl' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Scan now/ })).toBeNull();
-    expect(screen.queryByText(/Add a watched folder/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();
-  });
-
-  it('replaces the folder settings with a note', async () => {
-    const api = demoApi();
-    window.location.hash = '#/settings';
-    render(<App api={api} demo />);
-
-    expect(await screen.findByText(/Watched folders aren’t available in the demo/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Add folder/ })).toBeNull();
-    expect(screen.queryByLabelText('Show samples')).toBeNull();
-    expect(api.listFolders).not.toHaveBeenCalled();
-  });
-
   it('opens a sample, and goes back to the library', async () => {
-    render(<App api={demoApi()} demo />);
+    render(<App api={demoApi()} />);
     await screen.findByRole('link', { name: 'traffic-cone.stl' });
 
     goTo('#/model/-1');
@@ -948,18 +928,18 @@ describe('demo mode', () => {
     expect(screen.getByRole('link', { name: '← Library' }).getAttribute('href')).toBe('#/');
   });
 
-  it('keeps the Scan now button and the hint outside the demo', async () => {
+  it('shows the Scan now button and the add-a-folder hint, like the real app', async () => {
     render(<App api={demoApi()} />);
 
     expect(await screen.findByRole('button', { name: 'Scan now' })).toBeTruthy();
     expect(screen.getByText(/Add a watched folder/)).toBeTruthy();
   });
 
-  it('has a banner that says tags and notes can be tried but are not kept', () => {
+  it('has a banner that says nothing is saved', () => {
     render(<DemoBanner />);
 
     expect(screen.getByRole('note').textContent).toBe(
-      'Demo: these are the sample models. You can try tags and notes, but changes stay in this page only and are gone when you reload.',
+      'Demo: the sample models stand in for a folder on your computer, and everything works as in Layerloft. Nothing is saved, so reloading the page starts over.',
     );
   });
 });
