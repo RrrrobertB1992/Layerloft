@@ -106,7 +106,9 @@ The rest can be done in any order.
 - [x] Empty and error states
 - [x] Light and dark theme that follows the system
 - [x] Sample models, shown while the library is empty, with a "Sample" badge and a "Show samples" switch
-- [ ] Sort: name, date added, size, type, folder (idea)
+- [~] Sort the library (owner)
+  - [~] By name, date added, or size, both directions, in the grid and the list. Saved in the browser.
+  - [ ] By type and folder (idea)
 - [ ] Filter by file type, size, folder, creator, or source (idea)
 - [x] Model detail page, a rough first design that is not finished and will be completely reworked later (see the next item). It shows the basics: name, status, folder, dates, and the list of files. It is opened from the name on a card or in the list. Tags, notes, the 3MF information, and the viewer are on it as simple pieces, and each of them moves into the new design. Editing the other fields comes later.
 - [ ] Redo the model detail page completely (owner). What is on the page today is only a placeholder. The whole page is planned to be redesigned: how the sections are laid out, where the picture, tags, notes, 3MF information, preview, and files go, and how the project pictures are shown. The new layout will most likely show the picture at the top at one fixed size. If it does, the "Picture on a model's page" choice in Settings is no longer needed and is removed then. The choice for the pictures next to the pieces of a zip stays unless the new design changes the file list too. Pieces added to the current page, such as the 3MF information, are built simply so they are easy to move. Known inconsistency to settle in the redesign: for a zip, the 3MF information above the preview lists every 3MF piece, one block after the other (up to 50 pieces), while the preview shows only one piece, and that piece may have no information at all (for example an OBJ). The page should make clear which piece the information, the pictures, and the preview belong to, for example by showing the information of the piece that is selected, or by grouping it with the piece in the file list.

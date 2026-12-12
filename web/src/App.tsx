@@ -23,6 +23,8 @@ import {
   zipReasons,
   type SearchMode,
 } from './search';
+import { SortControl } from './components/SortControl';
+import { loadSort, saveSort, sortModels, type Sort } from './sort';
 import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
@@ -104,6 +106,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const [filter, setFilter] = useState<Filter>('all');
   const [view, setView] = useState<View>(readStoredView);
   const [gridSize, setGridSize] = useState<SizeId>(loadGridSize);
+  const [sort, setSort] = useState<Sort>(loadSort);
   const [scanning, setScanning] = useState(false);
   const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -258,9 +261,10 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
     : activeTags.length === 0
       ? byStatus
       : byStatus.filter((model) => activeTags.every((id) => model.tags.some((t) => t.id === id)));
-  const visible = searching
+  const matching = searching
     ? byTags.filter((model) => matchesSearch(model, words, notes.get(model.id), searchMode))
     : byTags;
+  const visible = sortModels(matching, sort);
   // Which files inside zips made a model match, for the models that matched only that way.
   const reasons = new Map<number, string[]>();
   if (searching && searchMode === 'reason') {
@@ -466,6 +470,13 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
                 List
               </button>
             </div>
+            <SortControl
+              sort={sort}
+              onChange={(next) => {
+                setSort(next);
+                saveSort(next);
+              }}
+            />
             {view === 'grid' && (
               <ThumbnailSizeSlider
                 size={gridSize}
