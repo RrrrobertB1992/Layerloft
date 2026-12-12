@@ -11,6 +11,19 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What saving did: the server says how many skipped models a higher limit draws. */
+function savedNote(raised: boolean, drawing: number): string {
+  if (!raised) {
+    return 'Saved. Thumbnails that are already there stay.';
+  }
+  if (drawing === 0) {
+    return 'Saved. No model was skipped for its size, so there is nothing new to draw.';
+  }
+  return drawing === 1
+    ? 'Saved. 1 model that was skipped for its size is getting a thumbnail now.'
+    : `Saved. ${drawing} models that were skipped for their size are getting thumbnails now.`;
+}
+
 /**
  * The biggest model that gets a drawn thumbnail. The server keeps it, because
  * the server draws the thumbnails. It is saved when the field loses focus or
@@ -52,14 +65,13 @@ export function ThumbnailLimit({ api }: { api: Pick<LibraryApi, 'getSettings' | 
     setSaveError(null);
     setNote(null);
     try {
-      const next = await api.saveSettings({ ...saved, thumbnailMaxMb: value });
+      const { settings: next, drawing = 0 } = await api.saveSettings({
+        ...saved,
+        thumbnailMaxMb: value,
+      });
       setSaved(next);
       setText(String(next.thumbnailMaxMb));
-      setNote(
-        raised
-          ? 'Saved. Models up to the new limit are getting thumbnails now.'
-          : 'Saved. Thumbnails that are already there stay.',
-      );
+      setNote(savedNote(raised, drawing));
     } catch (error) {
       setSaveError(`The limit was not saved. ${errorMessage(error)}`);
     }

@@ -21,6 +21,11 @@ export interface ServerSettings {
 
 export interface SettingsResponse {
   settings: ServerSettings;
+  /**
+   * Only in the answer to a save that raised the thumbnail size limit: how many
+   * models were skipped for their size and are drawn now.
+   */
+  drawing?: number;
 }
 
 export const DEFAULT_SERVER_SETTINGS: ServerSettings = {

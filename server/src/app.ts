@@ -103,7 +103,12 @@ import {
 import { readGcodeInfo } from './library/gcode.js';
 import { getServerSettings, saveServerSettings } from './library/settings.js';
 import { pictureType } from './thumbnails/embedded.js';
-import { generateThumbnails, thumbnailPath, type ThumbnailTarget } from './thumbnails/generate.js';
+import {
+  countSkippedForSize,
+  generateThumbnails,
+  thumbnailPath,
+  type ThumbnailTarget,
+} from './thumbnails/generate.js';
 import { moveOldThumbnails, type KnownFile } from './thumbnails/moveOld.js';
 
 export interface ServerOptions {
@@ -673,12 +678,30 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       const before = getServerSettings(db);
       const settings = { ...before, thumbnailMaxMb };
       saveServerSettings(db, settings);
-      if (thumbnailMaxMb > before.thumbnailMaxMb) {
-        // Models that were too big before are drawn now. A smaller limit keeps
-        // the thumbnails that are there.
-        void drawThumbnails();
+      if (thumbnailMaxMb <= before.thumbnailMaxMb) {
+        // A smaller limit keeps the thumbnails that are there.
+        return { settings };
       }
-      return { settings };
+      // Models that were too big before are drawn now. The answer says how many,
+      // so the page does not promise thumbnails when none were skipped.
+      let drawing = 0;
+      if (options.filesDir !== undefined) {
+        const targets: (ThumbnailTarget & { size: number })[] = [];
+        for (const model of [...listModels(db, 'present'), ...(await sampleList())]) {
+          const [file] = model.files;
+          if (file !== undefined && file.status === 'present') {
+            targets.push({ ...file, size: file.size });
+          }
+        }
+        drawing = await countSkippedForSize(
+          options.filesDir,
+          targets,
+          before.thumbnailMaxMb * 1024 * 1024,
+          thumbnailMaxMb * 1024 * 1024,
+        );
+      }
+      void drawThumbnails();
+      return { settings, drawing };
     },
   );
 

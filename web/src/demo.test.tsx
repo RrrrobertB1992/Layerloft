@@ -68,6 +68,21 @@ describe('the demo', () => {
     expect(screen.getByRole('button', { name: 'Add folder' })).toBeTruthy();
   });
 
+  it('says that a higher thumbnail limit has nothing new to draw', async () => {
+    window.location.hash = '#/settings';
+    render(<App api={createDemoApi()} />);
+    const limit = (await screen.findByLabelText(
+      /Draw thumbnails for models up to/,
+    )) as HTMLInputElement;
+    fireEvent.change(limit, { target: { value: '200' } });
+    fireEvent.blur(limit);
+    expect(
+      await screen.findByText(
+        'Saved. No model was skipped for its size, so there is nothing new to draw.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('removes the folder, shows the samples, and adds the folder back by browsing', async () => {
     window.location.hash = '#/settings';
     render(<App api={createDemoApi()} />);

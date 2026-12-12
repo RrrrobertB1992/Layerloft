@@ -11,6 +11,7 @@ import {
   type NoteEntry,
   type ScanSummary,
   type ServerSettings,
+  type SettingsResponse,
   type Tag,
   type TagSummary,
   type UpdateFolderRequest,
@@ -169,7 +170,7 @@ export interface DemoLibrary {
   getNotes(modelId: number): string;
   setNotes(modelId: number, text: string): string;
   getSettings(): ServerSettings;
-  saveSettings(settings: ServerSettings): ServerSettings;
+  saveSettings(settings: ServerSettings): SettingsResponse;
 }
 
 /**
@@ -473,8 +474,12 @@ export function createDemoLibrary(
       if (thumbnailMaxMb === null) {
         throw new Error('thumbnailMaxMb must be a whole number from 1 to 500');
       }
+      const raised = thumbnailMaxMb > settings.thumbnailMaxMb;
       settings = { ...settings, thumbnailMaxMb };
-      return { ...settings };
+      // Like the server, a higher limit says how many models it draws now. Every
+      // model of the demo got its thumbnail when the demo was built, so none
+      // waits on a higher limit.
+      return raised ? { settings: { ...settings }, drawing: 0 } : { settings: { ...settings } };
     },
   };
 

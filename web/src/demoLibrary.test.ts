@@ -153,8 +153,13 @@ describe('the demo library', () => {
   it('keeps the thumbnail size limit in memory, with the server’s limits', () => {
     const demo = library();
     expect(demo.getSettings()).toEqual({ thumbnailMaxMb: 50 });
-    expect(demo.saveSettings({ thumbnailMaxMb: 2 })).toEqual({ thumbnailMaxMb: 2 });
+    expect(demo.saveSettings({ thumbnailMaxMb: 2 })).toEqual({ settings: { thumbnailMaxMb: 2 } });
     expect(demo.getSettings()).toEqual({ thumbnailMaxMb: 2 });
+    // Every demo model has its thumbnail, so a higher limit has nothing to draw.
+    expect(demo.saveSettings({ thumbnailMaxMb: 300 })).toEqual({
+      settings: { thumbnailMaxMb: 300 },
+      drawing: 0,
+    });
     expect(() => demo.saveSettings({ thumbnailMaxMb: 600 })).toThrow('1 to 500');
     expect(library().getSettings()).toEqual({ thumbnailMaxMb: 50 });
   });

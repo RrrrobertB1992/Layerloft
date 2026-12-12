@@ -5,13 +5,15 @@ import { ThumbnailLimit } from './ThumbnailLimit';
 
 afterEach(cleanup);
 
-function fakeApi(start = 50) {
+/** `drawing` is how many skipped models the server says a higher limit draws. */
+function fakeApi(start = 50, drawing = 3) {
   let saved: ServerSettings = { thumbnailMaxMb: start };
   return {
     getSettings: vi.fn(async () => saved),
     saveSettings: vi.fn(async (settings: ServerSettings) => {
+      const raised = settings.thumbnailMaxMb > saved.thumbnailMaxMb;
       saved = settings;
-      return saved;
+      return raised ? { settings: saved, drawing } : { settings: saved };
     }),
   };
 }
@@ -41,7 +43,25 @@ describe('ThumbnailLimit', () => {
     render(<ThumbnailLimit api={api} />);
     await type(await field(), '200');
     expect(api.saveSettings).toHaveBeenCalledWith({ thumbnailMaxMb: 200 });
-    expect(screen.getByRole('status').textContent).toMatch(/getting thumbnails now/);
+    expect(screen.getByRole('status').textContent).toBe(
+      'Saved. 3 models that were skipped for their size are getting thumbnails now.',
+    );
+  });
+
+  it('says so when one model is drawn', async () => {
+    render(<ThumbnailLimit api={fakeApi(50, 1)} />);
+    await type(await field(), '200');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Saved. 1 model that was skipped for its size is getting a thumbnail now.',
+    );
+  });
+
+  it('does not promise thumbnails when no model was skipped for its size', async () => {
+    render(<ThumbnailLimit api={fakeApi(50, 0)} />);
+    await type(await field(), '200');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Saved. No model was skipped for its size, so there is nothing new to draw.',
+    );
   });
 
   it('saves a lower limit on Enter, and says the thumbnails stay', async () => {
