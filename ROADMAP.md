@@ -35,7 +35,9 @@ The rest can be done in any order.
 
 - [x] SQLite database with versioned migrations
 - [x] Refuses to open a database written by a newer version
-- [ ] Automatic backup of the database, and always one before a migration runs (idea)
+- [ ] Automatic backup of the database (idea)
+  - [~] Always one before a migration runs. Saved in the `backups` folder of the data folder, the newest 5 kept. If it can't be made, the update stops and the database is not changed.
+  - [ ] A regular backup on a schedule, and a button to make one
 - [ ] Export and import of tags, notes, and other organizing data as a plain file, so nothing is locked in (idea)
 - [ ] New tables, added by the features that need them:
   - [x] tags and model-tag links
