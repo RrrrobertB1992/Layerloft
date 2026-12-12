@@ -1178,3 +1178,17 @@ button.file-link[aria-pressed='true'] {
   border-radius: 8px;
   background: var(--surface-muted);
 }
+
+.copy-list {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+}
+
+.copy-folder {
+  margin-left: 0.5rem;
+  color: var(--text-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}

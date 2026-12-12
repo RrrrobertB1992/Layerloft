@@ -1,5 +1,11 @@
 export type EmptyKind =
-  'library' | 'no-missing' | 'no-present' | 'no-tag-match' | 'no-untagged' | 'no-search-match';
+  | 'library'
+  | 'no-missing'
+  | 'no-present'
+  | 'no-duplicates'
+  | 'no-tag-match'
+  | 'no-untagged'
+  | 'no-search-match';
 
 export function EmptyState({
   kind,
@@ -39,6 +45,15 @@ export function EmptyState({
       <div className="empty">
         <h2>Nothing is missing</h2>
         <p>Every model in your library was found the last time Layerloft looked.</p>
+      </div>
+    );
+  }
+
+  if (kind === 'no-duplicates') {
+    return (
+      <div className="empty">
+        <h2>No duplicates</h2>
+        <p>No two models in your library hold the same file.</p>
       </div>
     );
   }
