@@ -7,7 +7,10 @@ import { openDatabase } from './db/database.js';
 const config = loadConfig();
 
 mkdirSync(config.dataDir, { recursive: true });
-const db = openDatabase(path.join(config.dataDir, 'layerloft.db'));
+// Before an update changes the library's database, a copy is kept in the `backups` folder.
+const db = openDatabase(path.join(config.dataDir, 'layerloft.db'), {
+  backupDir: path.join(config.dataDir, 'backups'),
+});
 const app = buildServer({
   db,
   logger: true,
