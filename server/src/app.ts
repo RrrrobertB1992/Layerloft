@@ -34,6 +34,10 @@ import {
   isGcodeName,
   type GcodeInfo,
   type GcodeInfoResponse,
+  MAX_THUMBNAIL_MAX_MB,
+  MIN_THUMBNAIL_MAX_MB,
+  type SettingsResponse,
+  validThumbnailMaxMb,
 } from '@layerloft/shared';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -96,6 +100,7 @@ import {
   zipReader,
 } from './thumbnails/materials.js';
 import { readGcodeInfo } from './library/gcode.js';
+import { getServerSettings, saveServerSettings } from './library/settings.js';
 import { pictureType } from './thumbnails/embedded.js';
 import { generateThumbnails, thumbnailPath, type ThumbnailTarget } from './thumbnails/generate.js';
 import { moveOldThumbnails, type KnownFile } from './thumbnails/moveOld.js';
@@ -126,7 +131,10 @@ export interface ServerOptions {
    * it is empty.
    */
   oldThumbnailsDir?: string;
-  /** The biggest model that gets a thumbnail. Default 50 MB. */
+  /**
+   * The biggest model that gets a drawn thumbnail, for tests. Without it the
+   * limit in Settings is used (50 MB unless the person changed it).
+   */
   thumbnailMaxBytes?: number;
   /**
    * Where Layerloft keeps what it makes for each file, outside the model
@@ -259,9 +267,7 @@ export function buildServer(options: ServerOptions): FastifyInstance {
           }
         }
         const summary = await generateThumbnails(dir, targets, {
-          ...(options.thumbnailMaxBytes === undefined
-            ? {}
-            : { maxBytes: options.thumbnailMaxBytes }),
+          maxBytes: options.thumbnailMaxBytes ?? getServerSettings(db).thumbnailMaxMb * 1024 * 1024,
           onError: (message) => app.log.warn(message),
         });
         if (summary.created > 0) {
@@ -614,6 +620,41 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
     return reply.code(404).send({ error: 'there is no such tag or model in the library' });
   }
+
+  app.get('/api/settings', async (): Promise<SettingsResponse> => ({
+    settings: getServerSettings(db),
+  }));
+
+  app.put<{ Body: { thumbnailMaxMb: unknown } }>(
+    '/api/settings',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['thumbnailMaxMb'],
+          additionalProperties: false,
+          properties: { thumbnailMaxMb: {} },
+        },
+      },
+    },
+    async (request, reply): Promise<SettingsResponse | void> => {
+      const thumbnailMaxMb = validThumbnailMaxMb(request.body.thumbnailMaxMb);
+      if (thumbnailMaxMb === null) {
+        return reply.code(400).send({
+          error: `the thumbnail size limit is a whole number of MB from ${MIN_THUMBNAIL_MAX_MB} to ${MAX_THUMBNAIL_MAX_MB}`,
+        });
+      }
+      const before = getServerSettings(db);
+      const settings = { ...before, thumbnailMaxMb };
+      saveServerSettings(db, settings);
+      if (thumbnailMaxMb > before.thumbnailMaxMb) {
+        // Models that were too big before are drawn now. A smaller limit keeps
+        // the thumbnails that are there.
+        void drawThumbnails();
+      }
+      return { settings };
+    },
+  );
 
   app.get('/api/tags', async (): Promise<TagsResponse> => ({ tags: listTags(db) }));
 

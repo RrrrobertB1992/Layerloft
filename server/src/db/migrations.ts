@@ -196,4 +196,13 @@ export const migrations: readonly string[] = [
      SET extensions = extensions || ',.gcode'
    WHERE ',' || extensions || ',' NOT LIKE '%,.gcode,%';
   `,
+
+  // 10: Settings that the server uses, one row for each setting that was
+  // changed. A setting without a row has its default.
+  `
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

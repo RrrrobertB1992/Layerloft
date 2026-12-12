@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SERVER_SETTINGS,
   demoInfoPath,
   demoPartInfoPath,
   demoPartPicturePath,
@@ -128,6 +129,9 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
     pictureUrl: (file, picture) => demoPicturePath(file.id, picture),
     // The demo has no G-code samples.
     getGcodeInfo: async () => ({ info: null }),
+    // The demo draws no thumbnails, so it shows the default and can't change it.
+    getSettings: async () => ({ ...DEFAULT_SERVER_SETTINGS }),
+    saveSettings: unavailable,
     getPartInfo: async (part) => {
       if (!part.name.toLowerCase().endsWith('.3mf')) {
         return { info: null, pictures: [] };

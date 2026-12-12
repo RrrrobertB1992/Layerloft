@@ -96,6 +96,8 @@ function fakeApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
     pictureUrl: (file, picture) => `/pictures/${file.id}/${picture.index}`,
     getPartInfo: async () => ({ info: null, pictures: [] }),
     getGcodeInfo: async () => ({ info: null }),
+    getSettings: async () => ({ thumbnailMaxMb: 50 }),
+    saveSettings: async (settings) => settings,
     partPictureUrl: (part, picture) => `/part-pictures/${part.id}/${picture.index}`,
     ...overrides,
   };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { LibraryApi } from '../api';
 import {
   isSizeId,
   loadPictureSize,
@@ -9,6 +10,7 @@ import {
   SIZE_LABELS,
   type SizeId,
 } from '../thumbnailSizes';
+import { ThumbnailLimit } from './ThumbnailLimit';
 
 /** A choice of one of the five sizes. It is saved as soon as it is chosen. */
 function SizeChoice({
@@ -43,8 +45,15 @@ function SizeChoice({
   );
 }
 
-/** The thumbnail settings. They are saved in this browser, and nowhere else. */
-export function ThumbnailSettings() {
+/**
+ * The thumbnail settings. The sizes are saved in this browser only. The size
+ * limit for drawing is kept by the server, which draws the thumbnails.
+ */
+export function ThumbnailSettings({
+  api,
+}: {
+  api: Pick<LibraryApi, 'getSettings' | 'saveSettings'>;
+}) {
   return (
     <>
       <h3>Thumbnails</h3>
@@ -56,8 +65,9 @@ export function ThumbnailSettings() {
       />
       <p className="settings-help">
         The size of the thumbnails in the library is set with the slider above the library. These
-        settings are saved in this browser only.
+        sizes are saved in this browser only.
       </p>
+      <ThumbnailLimit api={api} />
     </>
   );
 }
