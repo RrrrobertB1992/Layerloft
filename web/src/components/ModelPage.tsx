@@ -284,6 +284,7 @@ export function ModelPage({
   loadPartInfo,
   partPictureUrl,
   loadGcodeInfo,
+  copies,
   retryKey = 0,
 }: {
   model: Model | undefined;
@@ -306,6 +307,8 @@ export function ModelPage({
   partPictureUrl?: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
   /** Set to show what the slicer wrote in G-code files. Without it the section is left out. */
   loadGcodeInfo?: ((file: ModelFile) => Promise<GcodeInfoResponse>) | undefined;
+  /** The other models that hold an identical file, if there are any. */
+  copies?: Model[] | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -330,6 +333,7 @@ export function ModelPage({
       loadPartInfo={loadPartInfo}
       partPictureUrl={partPictureUrl}
       loadGcodeInfo={loadGcodeInfo}
+      copies={copies}
       retryKey={retryKey}
     />
   );
@@ -347,6 +351,7 @@ function ModelDetail({
   loadPartInfo,
   partPictureUrl,
   loadGcodeInfo,
+  copies,
   retryKey,
 }: {
   model: Model;
@@ -360,6 +365,7 @@ function ModelDetail({
   loadPartInfo: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined;
   partPictureUrl: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
   loadGcodeInfo: ((file: ModelFile) => Promise<GcodeInfoResponse>) | undefined;
+  copies: Model[] | undefined;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -429,6 +435,26 @@ function ModelDetail({
             <dd>{formatShortDate(model.lastSeenAt)}</dd>
           </div>
         </dl>
+      )}
+
+      {copies !== undefined && copies.length > 0 && (
+        <>
+          <h3>Identical copies</h3>
+          <p className="settings-help">
+            {copies.length === 1 ? 'Another model holds' : `${copies.length} other models hold`} a
+            file with exactly the same content.
+          </p>
+          <ul className="copy-list" aria-label="Models with an identical file">
+            {copies.map((copy) => (
+              <li key={copy.id}>
+                <a href={`#/model/${copy.id}`}>{copy.name}</a>
+                <span className="copy-folder" title={parentFolder(copy.path)}>
+                  {parentFolder(copy.path)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {tagEditing !== undefined ? (

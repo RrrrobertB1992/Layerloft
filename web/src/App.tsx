@@ -29,8 +29,9 @@ import { TagFilter } from './components/TagFilter';
 import { ThumbnailSizeSlider } from './components/ThumbnailSizeSlider';
 import { summarizeScan } from './format';
 import { loadGridSize, saveGridSize, type SizeId } from './thumbnailSizes';
+import { findDuplicates } from './duplicates';
 
-type Filter = 'all' | 'present' | 'missing';
+type Filter = 'all' | 'present' | 'missing' | 'duplicates';
 type View = 'grid' | 'list';
 
 const VIEW_STORAGE_KEY = 'layerloft.view';
@@ -248,8 +249,16 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   const missingCount = all?.filter((model) => model.status === 'missing').length ?? 0;
   // Tags that were deleted drop out of the filter by themselves.
   const activeTags = selectedTags.filter((id) => tagList.some((tag) => tag.id === id));
+  // Models that hold an identical file. Only your own models are compared, not the samples.
+  const duplicates = findDuplicates(models ?? []);
   const byStatus =
-    all === null ? [] : filter === 'all' ? all : all.filter((m) => m.status === filter);
+    all === null
+      ? []
+      : filter === 'all'
+        ? all
+        : filter === 'duplicates'
+          ? all.filter((m) => duplicates.has(m.id))
+          : all.filter((m) => m.status === filter);
   // Samples can't be tagged, so they are never counted as untagged. The demo is the exception:
   // its samples have fixed demo tags, and some have none.
   const isUntagged = (model: Model) =>
@@ -290,7 +299,9 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
               ? 'no-tag-match'
               : filter === 'missing'
                 ? 'no-missing'
-                : 'no-present';
+                : filter === 'duplicates'
+                  ? 'no-duplicates'
+                  : 'no-present';
   }
 
   function toggleTag(id: number) {
@@ -337,6 +348,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
     { filter: 'all', label: 'All', count: all?.length ?? 0 },
     { filter: 'present', label: 'Present', count: presentCount },
     { filter: 'missing', label: 'Missing', count: missingCount },
+    { filter: 'duplicates', label: 'Duplicates', count: duplicates.size },
   ];
 
   return (
@@ -442,6 +454,7 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
           loadPartInfo={api.getPartInfo}
           loadGcodeInfo={api.getGcodeInfo}
           partPictureUrl={api.partPictureUrl}
+          copies={duplicates.get(route.id)}
           retryKey={changeCount}
         />
       )}

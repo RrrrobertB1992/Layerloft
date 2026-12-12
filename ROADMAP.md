@@ -69,7 +69,8 @@ The rest can be done in any order.
   - [ ] A preview of the toolpath (later step).
   - [ ] AMF (an older model format that 3MF replaced). Shown in the viewer and the thumbnails like the other model formats. Low priority, because few programs make it today.
   - [ ] STEP (CAD files). Already listed in the library. Drawing it is the separate item in area 8, because it needs a large extra piece of software.
-- [ ] Duplicate finder: group files with the same hash (idea). Needs nothing new, the scanner already hashes every file.
+- [~] Duplicate finder (idea). A **Duplicates** tab in the library shows the models that hold an identical file (same hash), and a model's page lists its identical copies. Only shows them: nothing is deleted or moved.
+  - [ ] Group the twins next to each other, and compare their folders and dates
 
 ## 4. Scanning
 
