@@ -955,11 +955,11 @@ describe('demo mode', () => {
     expect(screen.getByText(/Add a watched folder/)).toBeTruthy();
   });
 
-  it('has a banner that says it is read-only', () => {
+  it('has a banner that says tags and notes can be tried but are not kept', () => {
     render(<DemoBanner />);
 
     expect(screen.getByRole('note').textContent).toBe(
-      'Demo: read-only, nothing is saved. These are the sample models.',
+      'Demo: these are the sample models. You can try tags and notes, but changes stay in this page only and are gone when you reload.',
     );
   });
 });

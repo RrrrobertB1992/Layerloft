@@ -375,7 +375,7 @@ describe('tags on the model page', () => {
     expect(screen.queryByRole('heading', { name: 'Tags' })).toBeNull();
   });
 
-  it('only shows the tags, with no way to change them, in the demo', async () => {
+  it('can change the tags of a sample in the demo', async () => {
     const tagged = model(-1, 'sample.stl', [calibration], { source: 'sample' });
     render(
       <App
@@ -390,8 +390,8 @@ describe('tags on the model page', () => {
     goTo('#/model/-1');
     await screen.findByRole('heading', { name: 'Tags' });
     expect(screen.getByText('Calibration')).toBeTruthy();
-    expect(screen.queryByLabelText('Add a tag')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Remove tag/ })).toBeNull();
+    expect(screen.getByLabelText('Add a tag')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove tag Calibration' })).toBeTruthy();
   });
 });
 

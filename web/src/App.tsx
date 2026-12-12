@@ -306,7 +306,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   }
 
   function notesEditingFor(model: Model | undefined): NotesEditing | undefined {
-    if (demo || model === undefined || model.source === 'sample') {
+    // Samples are not stored in the library, so they can't have notes. The demo keeps them in memory.
+    if (model === undefined || (!demo && model.source === 'sample')) {
       return undefined;
     }
     return {
@@ -321,8 +322,8 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
   }
 
   function tagEditingFor(model: Model | undefined): TagEditing | undefined {
-    // Samples are not stored in the library, so they can't be tagged. The demo has no server.
-    if (demo || model === undefined || model.source === 'sample') {
+    // Samples are not stored in the library, so they can't be tagged. The demo keeps tags in memory.
+    if (model === undefined || (!demo && model.source === 'sample')) {
       return undefined;
     }
     return {
@@ -401,7 +402,13 @@ export function App({ api, demo = false }: { api: LibraryApi; demo?: boolean }) 
       )}
 
       {inSettings && demo && (
-        <DemoSettings searchMode={searchMode} onSearchModeChange={chooseSearchMode} />
+        <DemoSettings
+          api={api}
+          searchMode={searchMode}
+          onSearchModeChange={chooseSearchMode}
+          onLibraryChanged={() => void refresh()}
+          changeCount={changeCount}
+        />
       )}
 
       {inSettings && !demo && (

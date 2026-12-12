@@ -19,8 +19,8 @@ describe('demo API', () => {
     const fetchMock = stubFetch({ ok: true, json: () => Promise.resolve({ samples: [sample] }) });
     const api = createDemoApi('./data.json');
 
-    expect(await api.listSamples()).toEqual([{ ...sample, tags: [] }]);
-    expect(await api.listSamples()).toEqual([{ ...sample, tags: [] }]);
+    expect(await api.listSamples()).toEqual([{ ...sample, tags: [], hasNotes: false }]);
+    expect(await api.listSamples()).toEqual([{ ...sample, tags: [], hasNotes: false }]);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('./data.json');
@@ -92,7 +92,7 @@ describe('demo API', () => {
     await expect(api.listSamples()).rejects.toThrow('could not be loaded (status 404)');
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ samples: [sample] }) });
-    expect(await api.listSamples()).toEqual([{ ...sample, tags: [] }]);
+    expect(await api.listSamples()).toEqual([{ ...sample, tags: [], hasNotes: false }]);
   });
 
   it('reads what a sample 3MF says about itself from the file written when the demo was built', async () => {
