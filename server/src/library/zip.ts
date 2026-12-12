@@ -141,6 +141,79 @@ export function openZipMaterialEntry(
   return openZipEntry(zipPath, entryName, maxBytes, isMaterialEntry);
 }
 
+/** The picture types a zip's own picture may be. */
+const PICTURE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+
+/** Words in a picture's name that say it is meant as the cover of the zip. */
+const COVER_WORDS = /cover|thumb|preview/i;
+
+/**
+ * True if a zip entry is a picture (PNG, JPEG, or WebP) of the zip itself.
+ * Folders and macOS resource-fork files are not.
+ */
+function isPictureEntry(fileName: string): boolean {
+  if (fileName.endsWith('/') || fileName.split('/')[0] === '__MACOSX') {
+    return false;
+  }
+  const base = fileName.split('/').pop() ?? '';
+  return !base.startsWith('._') && PICTURE_EXTENSIONS.has(path.extname(base).toLowerCase());
+}
+
+/**
+ * The picture a zip holds that best stands for it, or null if it holds none.
+ * A picture with cover, thumb, or preview in its name comes first. Otherwise,
+ * the first picture by name. Pictures over `maxBytes`, and encrypted ones, are
+ * left out. Only the zip's index is read.
+ */
+export function findZipPicture(zipPath: string, maxBytes: number): Promise<ModelPartInfo | null> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (openError, zipfile) => {
+      if (openError !== null) {
+        reject(openError);
+        return;
+      }
+      if (zipfile.entryCount > MAX_ZIP_ENTRIES) {
+        zipfile.close();
+        resolve(null);
+        return;
+      }
+      const pictures = new Map<string, ModelPartInfo>();
+      zipfile.on('error', reject);
+      zipfile.on('end', () => {
+        const base = (name: string) => name.split('/').pop() ?? name;
+        const sorted = [...pictures.values()].sort(
+          (a, b) =>
+            Number(!COVER_WORDS.test(base(a.name))) - Number(!COVER_WORDS.test(base(b.name))) ||
+            a.name.localeCompare(b.name),
+        );
+        resolve(sorted[0] ?? null);
+      });
+      zipfile.on('entry', (entry: yauzl.Entry) => {
+        if (
+          isPictureEntry(entry.fileName) &&
+          !pictures.has(entry.fileName) &&
+          !entry.isEncrypted() &&
+          entry.uncompressedSize > 0 &&
+          entry.uncompressedSize <= maxBytes
+        ) {
+          pictures.set(entry.fileName, { name: entry.fileName, size: entry.uncompressedSize });
+        }
+        zipfile.readEntry();
+      });
+      zipfile.readEntry();
+    });
+  });
+}
+
+/** Like `openZipModelEntry`, for a picture that `findZipPicture` named. */
+export function openZipPictureEntry(
+  zipPath: string,
+  entryName: string,
+  maxBytes: number,
+): Promise<ZipEntryStream> {
+  return openZipEntry(zipPath, entryName, maxBytes, isPictureEntry);
+}
+
 function openZipEntry(
   zipPath: string,
   entryName: string,

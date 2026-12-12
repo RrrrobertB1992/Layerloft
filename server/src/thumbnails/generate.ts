@@ -1,8 +1,8 @@
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isThumbnailKey, thumbnailFolder, type ModelPartInfo } from '@layerloft/shared';
-import { openZipModelEntry } from '../library/zip.js';
-import { readEmbeddedPicture } from './embedded.js';
+import { findZipPicture, openZipModelEntry, openZipPictureEntry } from '../library/zip.js';
+import { isUsablePicture, readEmbeddedPicture } from './embedded.js';
 import { MeshError, parseObj, parseStl, type Mesh } from './mesh.js';
 import { encodePng } from './png.js';
 import {
@@ -21,6 +21,16 @@ import { parse3mf } from './threeMf.js';
  * could work now. Thumbnails that failed with an older version are tried again.
  */
 export const RENDERER_VERSION = 1;
+
+/**
+ * Changes when the way a thumbnail is chosen changes, so thumbnails made
+ * before are looked at again. Version 2: a zip uses a picture it holds. It is
+ * saved next to each thumbnail, in `thumbnail.version`.
+ */
+export const THUMBNAIL_VERSION = 2;
+
+/** The biggest picture inside a zip that is used as its thumbnail. */
+export const MAX_ZIP_PICTURE_BYTES = 4 * 1024 * 1024;
 
 /** The biggest model that gets a thumbnail. */
 export const DEFAULT_THUMBNAIL_MAX_BYTES = 50 * 1024 * 1024;
@@ -67,6 +77,29 @@ function folderOf(root: string, key: string): string | null {
 export function thumbnailPath(root: string, key: string): string | null {
   const folder = folderOf(root, key);
   return folder === null ? null : path.join(folder, 'thumbnail.png');
+}
+
+/** The note of the version a thumbnail was made with (see `THUMBNAIL_VERSION`). */
+function versionPath(root: string, key: string): string | null {
+  const folder = folderOf(root, key);
+  return folder === null ? null : path.join(folder, 'thumbnail.version');
+}
+
+async function madeWith(root: string, key: string): Promise<number> {
+  try {
+    const file = versionPath(root, key);
+    return file === null ? 0 : Number((await readFile(file, 'utf8')).trim()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function noteVersion(root: string, key: string): Promise<void> {
+  const file = versionPath(root, key);
+  if (file !== null) {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, `${THUMBNAIL_VERSION}\n`);
+  }
 }
 
 /** The note that a file could not be drawn, next to where its thumbnail would be. */
@@ -177,9 +210,31 @@ async function loadMeshes(target: ThumbnailTarget, maxBytes: number): Promise<Me
   return meshes;
 }
 
+const isZip = (target: ThumbnailTarget) => path.extname(target.path).toLowerCase() === '.zip';
+
 /**
- * The picture for a whole target: its own for a 3MF, or the one of its only
- * piece for a zip that holds a single 3MF. Null if there is none to use.
+ * The picture a zip holds (PNG, JPEG, or WebP, see `findZipPicture` for which
+ * one), or null if it holds none that can be used. Only that one picture is
+ * unpacked, in memory.
+ */
+async function zipPicture(target: ThumbnailTarget): Promise<Buffer | null> {
+  try {
+    const found = await findZipPicture(target.path, MAX_ZIP_PICTURE_BYTES);
+    if (found === null) {
+      return null;
+    }
+    const entry = await openZipPictureEntry(target.path, found.name, MAX_ZIP_PICTURE_BYTES);
+    const data = await collect(entry.stream);
+    return data.length <= MAX_ZIP_PICTURE_BYTES && isUsablePicture(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The picture for a whole target: its own for a 3MF, and for a zip, a picture
+ * the zip holds, else the one of its only piece if it holds a single 3MF.
+ * Null if there is none to use.
  */
 async function targetPicture(target: ThumbnailTarget, maxBytes: number): Promise<Buffer | null> {
   const extension = path.extname(target.path).toLowerCase();
@@ -187,6 +242,10 @@ async function targetPicture(target: ThumbnailTarget, maxBytes: number): Promise
     return embeddedPicture(target.path);
   }
   if (extension === '.zip') {
+    const own = await zipPicture(target);
+    if (own !== null) {
+      return own;
+    }
     const pieces = drawablePieces(target);
     const [only] = pieces;
     if (pieces.length === 1 && only !== undefined && formatOf(only.name) === '3mf') {
@@ -235,13 +294,16 @@ async function savePng(root: string, key: string, png: Uint8Array): Promise<void
   const temporary = path.join(path.dirname(file), 'thumbnail.tmp');
   await writeFile(temporary, png);
   await rename(temporary, file);
+  await noteVersion(root, key);
 }
 
 /**
  * Makes a thumbnail for each target that has none yet, and saves it as
  * `thumbnail.png` in the folder of the file inside `dir` (see `thumbnailPath`). A 3MF that carries a preview picture, as slicers save
  * them, uses that picture (the model is not read, so the size limit does not
- * apply). A zip that holds just one 3MF uses that 3MF's picture. Every other
+ * apply). A zip that holds a picture of its own (PNG, JPEG, or WebP) uses it,
+ * stored as it is, and one made before that rule gets its picture now (see
+ * `THUMBNAIL_VERSION`). A zip that holds just one 3MF uses that 3MF's picture. Every other
  * model is drawn. Each piece of a zip also gets a thumbnail of its own, kept in
  * the folder of the zip (`pieceThumbnailKey`), made the same way. It only reads the model files. A model
  * that can't be drawn is remembered as failed, so it is not tried again on
@@ -302,19 +364,44 @@ export async function generateThumbnails(
   };
 
   for (const target of targets) {
-    await draw(target.hash, target.path, async () => {
-      const picture = await targetPicture(target, maxBytes);
+    // A zip whose thumbnail was made before zips used their own pictures gets
+    // its picture now, if it holds one. Otherwise its thumbnail stays.
+    const existing = thumbnailPath(dir, target.hash);
+    let lookedAgain = false;
+    if (
+      isZip(target) &&
+      existing !== null &&
+      isThumbnailKey(target.hash) &&
+      !done.has(target.hash) &&
+      (await exists(existing)) &&
+      (await madeWith(dir, target.hash)) < THUMBNAIL_VERSION
+    ) {
+      done.add(target.hash);
+      lookedAgain = true;
+      const picture = await zipPicture(target);
       if (picture !== null) {
-        return picture;
+        await savePng(dir, target.hash, picture);
+        summary.created++;
+      } else {
+        await noteVersion(dir, target.hash);
+        summary.skipped++;
       }
-      const meshes = await loadMeshes(target, maxBytes);
-      if (meshes === null) {
-        return null;
-      }
-      const image = await renderMeshes(meshes);
-      return encodePng(image.width, image.height, image.rgba);
-    });
-    if (path.extname(target.path).toLowerCase() === '.zip') {
+    }
+    if (!lookedAgain) {
+      await draw(target.hash, target.path, async () => {
+        const picture = await targetPicture(target, maxBytes);
+        if (picture !== null) {
+          return picture;
+        }
+        const meshes = await loadMeshes(target, maxBytes);
+        if (meshes === null) {
+          return null;
+        }
+        const image = await renderMeshes(meshes);
+        return encodePng(image.width, image.height, image.rgba);
+      });
+    }
+    if (isZip(target)) {
       for (const piece of drawablePieces(target).slice(0, MAX_PLATE_PIECES)) {
         await draw(
           pieceThumbnailKey(target.hash, piece.name),

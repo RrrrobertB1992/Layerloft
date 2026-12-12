@@ -92,6 +92,7 @@ import {
   siblingReader,
   zipReader,
 } from './thumbnails/materials.js';
+import { pictureType } from './thumbnails/embedded.js';
 import { generateThumbnails, thumbnailPath, type ThumbnailTarget } from './thumbnails/generate.js';
 import { moveOldThumbnails, type KnownFile } from './thumbnails/moveOld.js';
 
@@ -1205,8 +1206,9 @@ export function buildServer(options: ServerOptions): FastifyInstance {
     }
     try {
       const data = await readFile(file);
+      // Most thumbnails are PNGs. A zip's own picture is kept as it is, so it may be a JPEG or WebP.
       return reply
-        .header('Content-Type', 'image/png')
+        .header('Content-Type', pictureType(data) ?? 'image/png')
         .header('X-Content-Type-Options', 'nosniff')
         .header('ETag', `"${key}"`)
         .header('Cache-Control', 'no-cache')

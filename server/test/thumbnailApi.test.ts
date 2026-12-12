@@ -106,6 +106,20 @@ describe('thumbnails after a scan', () => {
     expect(existsSync(path.join(library, `${hashOf(stl)}.png`))).toBe(false);
   });
 
+  it('serve the own JPEG picture of a zip as a JPEG', async () => {
+    const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('photo')]);
+    const zip = makeZip({ 'a.stl': boxStl(), 'cover.jpg': photo });
+    writeFileSync(path.join(library, 'set.zip'), zip);
+    start();
+
+    await addFolderAndScan();
+
+    await vi.waitFor(() => expect(existsSync(pngPath(thumbnails, hashOf(zip)))).toBe(true));
+    const response = await app.inject({ method: 'GET', url: `/api/thumbnails/${hashOf(zip)}` });
+    expect(response.headers['content-type']).toBe('image/jpeg');
+    expect(response.rawPayload.equals(photo)).toBe(true);
+  });
+
   it('do not hold up the scan', async () => {
     writeFileSync(path.join(library, 'cone.stl'), boxStl());
     start();
