@@ -31,6 +31,9 @@ import {
   type TagNameRequest,
   type TagsResponse,
   type UpdateFolderRequest,
+  isGcodeName,
+  type GcodeInfo,
+  type GcodeInfoResponse,
 } from '@layerloft/shared';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
@@ -92,6 +95,7 @@ import {
   siblingReader,
   zipReader,
 } from './thumbnails/materials.js';
+import { readGcodeInfo } from './library/gcode.js';
 import { pictureType } from './thumbnails/embedded.js';
 import { generateThumbnails, thumbnailPath, type ThumbnailTarget } from './thumbnails/generate.js';
 import { moveOldThumbnails, type KnownFile } from './thumbnails/moveOld.js';
@@ -834,6 +838,50 @@ export function buildServer(options: ServerOptions): FastifyInstance {
         .header('X-Content-Type-Options', 'nosniff')
         .header('Cache-Control', 'no-cache')
         .send(createReadStream(filePath));
+    },
+  );
+
+  /**
+   * What G-code files said about their print, by file hash, so a page that is
+   * opened again does not read the file again. Kept small: the oldest go first.
+   */
+  const gcodeInfoCache = new Map<string, Promise<GcodeInfo | null>>();
+  const GCODE_INFO_CACHE_SIZE = 500;
+
+  /**
+   * What the slicer wrote about the print in a G-code file: the program, the
+   * print time, the filament used, and the layer height. Only the start and the
+   * end of the file are read, and only a file id the library knows is read.
+   * `info` is null for a file that is not G-code.
+   */
+  app.get<{ Params: { id: number } }>(
+    '/api/files/:id/gcode',
+    contentParams,
+    async (request, reply): Promise<GcodeInfoResponse | void> => {
+      const { id } = request.params;
+      const located = await locateInfoFile(id);
+      if (located === undefined) {
+        return reply.code(404).send({ error: 'that file is not in the library' });
+      }
+      if (!isGcodeName(located.path) || (await regularFileSize(located.path)) === null) {
+        return { info: null };
+      }
+      let info = gcodeInfoCache.get(located.hash);
+      if (info === undefined) {
+        info = readGcodeInfo(located.path).catch((error: unknown) => {
+          app.log.warn(`Cannot read the G-code information in ${located.path}: ${String(error)}`);
+          gcodeInfoCache.delete(located.hash);
+          return null;
+        });
+        gcodeInfoCache.set(located.hash, info);
+        if (gcodeInfoCache.size > GCODE_INFO_CACHE_SIZE) {
+          const oldest = gcodeInfoCache.keys().next().value;
+          if (oldest !== undefined) {
+            gcodeInfoCache.delete(oldest);
+          }
+        }
+      }
+      return { info: await info };
     },
   );
 

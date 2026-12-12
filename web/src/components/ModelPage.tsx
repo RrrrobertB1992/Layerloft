@@ -1,10 +1,12 @@
-import type {
-  FileInfoResponse,
-  Model,
-  ModelFile,
-  ModelPart,
-  ProjectPicture,
-  Tag,
+import {
+  isGcodeName,
+  type FileInfoResponse,
+  type GcodeInfoResponse,
+  type Model,
+  type ModelFile,
+  type ModelPart,
+  type ProjectPicture,
+  type Tag,
 } from '@layerloft/shared';
 import { loadPictureSize, loadPieceSize, PICTURE_REM, PIECE_REM } from '../thumbnailSizes';
 import { lazy, Suspense, useState, type CSSProperties } from 'react';
@@ -12,6 +14,7 @@ import { fileTypeLabel, formatBytes, formatShortDate, parentFolder } from '../fo
 import { missingLabel } from './modelLabels';
 import { SampleBadge } from './SampleBadge';
 import { NotesEditor, type NotesEditing } from './NotesEditor';
+import { GcodeInfoSection } from './GcodeInfo';
 import { ProjectInfo } from './ProjectInfo';
 import { TagEditor } from './TagEditor';
 import { TagList } from './TagList';
@@ -197,10 +200,12 @@ function FileRows({
  */
 function Preview({
   hasFiles,
+  onlyGcode,
   selected,
   retryKey,
 }: {
   hasFiles: boolean;
+  onlyGcode: boolean;
   selected: PreviewItem | undefined;
   retryKey: number;
 }) {
@@ -218,9 +223,11 @@ function Preview({
   if (selected === undefined) {
     return (
       <p className="preview-note">
-        {hasFiles
-          ? 'There’s nothing to preview yet. STL, OBJ, and 3MF files that are present, also inside a zip, can be previewed.'
-          : 'There is no file to preview.'}
+        {!hasFiles
+          ? 'There is no file to preview.'
+          : onlyGcode
+            ? 'G-code can’t be shown in 3D. A picture the slicer saved in the file is used as its thumbnail.'
+            : 'There’s nothing to preview yet. STL, OBJ, and 3MF files that are present, also inside a zip, can be previewed.'}
       </p>
     );
   }
@@ -276,6 +283,7 @@ export function ModelPage({
   pictureUrl,
   loadPartInfo,
   partPictureUrl,
+  loadGcodeInfo,
   retryKey = 0,
 }: {
   model: Model | undefined;
@@ -296,6 +304,8 @@ export function ModelPage({
   loadPartInfo?: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined;
   /** Where one project picture of a 3MF inside a zip is loaded from. Used with `loadPartInfo`. */
   partPictureUrl?: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
+  /** Set to show what the slicer wrote in G-code files. Without it the section is left out. */
+  loadGcodeInfo?: ((file: ModelFile) => Promise<GcodeInfoResponse>) | undefined;
   /** Changes when the library changed, so a thumbnail that was not there yet is tried again. */
   retryKey?: number;
 }) {
@@ -319,6 +329,7 @@ export function ModelPage({
       pictureUrl={pictureUrl}
       loadPartInfo={loadPartInfo}
       partPictureUrl={partPictureUrl}
+      loadGcodeInfo={loadGcodeInfo}
       retryKey={retryKey}
     />
   );
@@ -335,6 +346,7 @@ function ModelDetail({
   pictureUrl,
   loadPartInfo,
   partPictureUrl,
+  loadGcodeInfo,
   retryKey,
 }: {
   model: Model;
@@ -347,6 +359,7 @@ function ModelDetail({
   pictureUrl: ((file: ModelFile, picture: ProjectPicture) => string) | undefined;
   loadPartInfo: ((part: ModelPart) => Promise<FileInfoResponse>) | undefined;
   partPictureUrl: ((part: ModelPart, picture: ProjectPicture) => string) | undefined;
+  loadGcodeInfo: ((file: ModelFile) => Promise<GcodeInfoResponse>) | undefined;
   retryKey: number;
 }) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
@@ -455,8 +468,17 @@ function ModelDetail({
         />
       )}
 
+      {loadGcodeInfo !== undefined && (
+        <GcodeInfoSection files={model.files} loadGcodeInfo={loadGcodeInfo} retryKey={retryKey} />
+      )}
+
       <h3>Preview</h3>
-      <Preview hasFiles={model.files.length > 0} selected={selected} retryKey={retryKey} />
+      <Preview
+        hasFiles={model.files.length > 0}
+        onlyGcode={model.files.length > 0 && model.files.every((f) => isGcodeName(f.name))}
+        selected={selected}
+        retryKey={retryKey}
+      />
 
       <h3>Files</h3>
       <div className="table-wrap">

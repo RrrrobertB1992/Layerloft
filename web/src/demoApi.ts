@@ -126,6 +126,8 @@ export function createDemoApi(dataUrl = './demo-data.json'): LibraryApi {
       return (await response.json()) as FileInfoResponse;
     },
     pictureUrl: (file, picture) => demoPicturePath(file.id, picture),
+    // The demo has no G-code samples.
+    getGcodeInfo: async () => ({ info: null }),
     getPartInfo: async (part) => {
       if (!part.name.toLowerCase().endsWith('.3mf')) {
         return { info: null, pictures: [] };

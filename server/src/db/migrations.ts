@@ -188,4 +188,12 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (part_id, position)
   ) STRICT;
   `,
+
+  // 9: G-code files (sliced prints) are listed too. Folders added before
+  // scan for them from now on, like a new folder does.
+  `
+  UPDATE folders
+     SET extensions = extensions || ',.gcode'
+   WHERE ',' || extensions || ',' NOT LIKE '%,.gcode,%';
+  `,
 ];

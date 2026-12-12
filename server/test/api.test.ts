@@ -33,7 +33,7 @@ describe('POST /api/folders', () => {
     expect(response.json<Folder>()).toMatchObject({
       path: root,
       recursive: true,
-      extensions: ['.stl', '.3mf', '.obj', '.step', '.stp', '.zip'],
+      extensions: ['.stl', '.3mf', '.obj', '.step', '.stp', '.zip', '.gcode'],
     });
   });
 
