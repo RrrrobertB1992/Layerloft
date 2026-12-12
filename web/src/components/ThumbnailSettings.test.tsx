@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadPictureSize, loadPieceSize } from '../thumbnailSizes';
 import { ThumbnailSettings } from './ThumbnailSettings';
 
+const api = {
+  getSettings: async () => ({ thumbnailMaxMb: 50 }),
+  saveSettings: async (settings: { thumbnailMaxMb: number }) => settings,
+};
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
@@ -14,7 +19,7 @@ const pieces = () =>
 
 describe('ThumbnailSettings', () => {
   it('has a choice for each, with five named sizes, starting at Tiny', () => {
-    render(<ThumbnailSettings />);
+    render(<ThumbnailSettings api={api} />);
 
     for (const select of [picture(), pieces()]) {
       expect([...select.options].map((option) => option.textContent)).toEqual([
@@ -29,7 +34,7 @@ describe('ThumbnailSettings', () => {
   });
 
   it('saves each choice on its own', () => {
-    render(<ThumbnailSettings />);
+    render(<ThumbnailSettings api={api} />);
 
     fireEvent.change(picture(), { target: { value: 'large' } });
 
@@ -47,7 +52,7 @@ describe('ThumbnailSettings', () => {
   it('starts from what was saved', () => {
     window.localStorage.setItem('layerloft.pictureThumbnailSize', 'huge');
     window.localStorage.setItem('layerloft.pieceThumbnailSize', 'small');
-    render(<ThumbnailSettings />);
+    render(<ThumbnailSettings api={api} />);
 
     expect(picture().value).toBe('huge');
     expect(pieces().value).toBe('small');

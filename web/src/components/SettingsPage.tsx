@@ -258,7 +258,7 @@ export function SettingsPage({
       )}
 
       <SearchSettings mode={searchMode} onChange={onSearchModeChange} />
-      <ThumbnailSettings />
+      <ThumbnailSettings api={api} />
       <PreviewSettings />
       <PictureSettings />
     </section>

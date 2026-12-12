@@ -23,6 +23,8 @@ import {
   type SamplesResponse,
   type ScanResponse,
   type ScanSummary,
+  type ServerSettings,
+  type SettingsResponse,
 } from '@layerloft/shared';
 
 /**
@@ -82,6 +84,10 @@ export interface LibraryApi {
   partPictureUrl(part: ModelPart, picture: ProjectPicture): string;
   /** What the slicer wrote about the print in a G-code file. Nothing for other files. */
   getGcodeInfo(file: ModelFile): Promise<GcodeInfoResponse>;
+  /** The settings the server uses, such as the biggest model that gets a thumbnail. */
+  getSettings(): Promise<ServerSettings>;
+  /** Saves the settings the server uses, and gives them back as saved. */
+  saveSettings(settings: ServerSettings): Promise<ServerSettings>;
   /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
   thumbnailUrl(model: Model): string;
   /** Where the thumbnail of a piece of a zip is. */
@@ -204,6 +210,12 @@ export const httpApi: LibraryApi = {
   },
   async getGcodeInfo(file) {
     return await request<GcodeInfoResponse>(`/api/files/${file.id}/gcode`);
+  },
+  async getSettings() {
+    return (await request<SettingsResponse>('/api/settings')).settings;
+  },
+  async saveSettings(settings) {
+    return (await request<SettingsResponse>('/api/settings', jsonBody('PUT', settings))).settings;
   },
   thumbnailUrl(model) {
     return `/api/thumbnails/${model.hash}`;
