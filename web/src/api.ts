@@ -99,7 +99,7 @@ export interface LibraryApi {
    * many models get a thumbnail now if the size limit went up.
    */
   saveSettings(settings: ServerSettings): Promise<SettingsResponse>;
-  /** Where the thumbnail of a model is, if it has one. A model without one gives a 404. */
+  /** Where the thumbnail of a model is, if it has one. */
   thumbnailUrl(model: Model): string;
   /** Where the thumbnail of a piece of a zip is. */
   partThumbnailUrl(part: ModelPart): string;
