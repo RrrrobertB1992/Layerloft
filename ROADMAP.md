@@ -75,7 +75,6 @@ The rest can be done in any order.
 - [x] Moved files are recognized by hash and keep their identity
 - [x] Missing files are kept and marked, and restored if they come back
 - [x] Identical copies are tracked separately
-- [ ] Remember when the last scan ran, and show "Last scan 5 minutes ago" in the UI
 - [ ] Automatic rescans
   - [x] Watch a folder for changes, with a per-folder Auto-scan switch on the Settings page. Network drives often send no change notices, so those need a manual scan.
   - [ ] Rescan on a schedule, for folders that can't be watched (such as network drives)
@@ -159,7 +158,7 @@ The rest can be done in any order.
 
 ## 9. Organizing and finding
 
-- [x] Tags: create, rename, delete, add to models, remove from models. Add and remove them on a model's page, manage them in Settings, and filter the library by tags above the models (a model must have every selected tag). An **Untagged** choice comes first in the filter and shows the models that have no tag yet. Names are 1 to 40 characters and not case sensitive. Samples can't be tagged. The demo shows read-only demo tags (Traffic cone, Multicolor, Print-tested) on the samples, with two samples left untagged. Tags are not sortable or colored yet.
+- [x] Tags: create, rename, delete, add to models, remove from models. Add and remove them on a model's page, manage them in Settings, and filter the library by tags above the models (a model must have every selected tag). An **Untagged** choice comes first in the filter and shows the models that have no tag yet. Names are 1 to 40 characters and not case sensitive. Samples can't be tagged. The demo starts with demo tags (Traffic cone, Multicolor, Print-tested) on the samples, with two samples left untagged, and its tags can be changed in memory. Tags are not sortable or colored yet.
 - [x] Notes per model: your own reminders about a model, such as print settings or what to change next time. Add or edit them on a model's page and press **Save notes** (up to 1,000 characters, so they stay short). Simple formatting works (bold, italic, bullet and numbered lists, line breaks), but links, pictures, and HTML stay plain text. Cards and the list show a small note icon, never the text. Samples can't have notes, and the demo has none. Notes are separate from a description, which may come from a model site later.
 - [x] Search by name, tag, and notes: a search box above the models that filters as you type, in the browser. It looks at the model name, the file names (including files inside zips), the tags, and the note. Several words must all match, in any order, and case does not matter. It works together with the tag filter, shows "3 of 120 models", and the search stays in the address so Back returns to it. The notes are fetched only when you first search. A setting in Settings chooses how files inside zips are treated: show which file matched (default), search them without an explanation, or search model names only.
   - [ ] Also search by creator, once models have a creator field
@@ -188,11 +187,11 @@ The rest can be done in any order.
 - [x] One command to update to the latest main, or to try a pull request: `./update.sh [number]`
 - [x] The server serves the built UI
 - [ ] Dockerfile, plus a compose example with the library folders mounted read-only
-- [x] GitHub Pages demo: read-only, with sample models, and editing, adding, and deleting turned off
+- [x] GitHub Pages demo: with sample models. Scanning, folders, and anything that would change a file are turned off. Tags and notes can be tried in memory only (see below).
   - [x] A static data adapter for the web app (the UI already talks to the data through one interface). `npm run build:demo` builds it, with the sample files, a banner, and no scan or folder settings.
   - [x] Build and deploy the demo from CI (`.github/workflows/demo.yml`; CI also checks that the demo builds)
   - [x] A preview of each open PR at its own address, with a link posted on the PR. Only for PRs from branches in this repo. Needs GitHub Pages set to deploy from the `gh-pages` branch (see the README), which is done.
-  - [ ] Editable demo (owner): in the demo, let people try every feature, such as adding and removing tags and editing notes, with the changes kept only in memory and reset when the page is reloaded. Nothing is saved or sent anywhere. Today the demo is read-only, and its tags and notes can't be changed.
+  - [x] Editable demo (owner): in the demo, people can try every feature, such as adding and removing tags and editing notes, with the changes kept only in memory and reset when the page is reloaded. Nothing is saved or sent anywhere. Tags (on a model's page and in Settings) and notes work on the samples, and the search, tag filter, and note icon follow the changes. The banner says so.
   - [ ] Temporary but fully working mode (owner, undecided): pick your own files in the browser and use the app with nothing uploaded or saved. Needs browser versions of the scanner, hashing, and zip reading. Decision: whether to build it, once the demo and previews work.
 - [ ] Installable phone web app, or PWA (idea)
 - [ ] Native Android app. Decision: whether the PWA is enough.

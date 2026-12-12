@@ -243,25 +243,10 @@ describe('notes on the model page', () => {
     await screen.findByText(/Couldn’t load your notes. server is down/);
   });
 
-  it('has no notes box for a sample or in the demo', async () => {
+  it('has no notes box for a sample', async () => {
     const sample = model(-1, 'sample.stl', { source: 'sample' });
     render(<App api={fakeApi({ listSamples: vi.fn().mockResolvedValue([sample]) })} />);
     await screen.findByText('cone.stl');
-    goTo('#/model/-1');
-    await screen.findByRole('heading', { name: /sample\.stl/ });
-    expect(screen.queryByRole('heading', { name: 'Notes' })).toBeNull();
-    cleanup();
-
-    render(
-      <App
-        demo
-        api={fakeApi({
-          listModels: vi.fn().mockResolvedValue([]),
-          listSamples: vi.fn().mockResolvedValue([sample]),
-        })}
-      />,
-    );
-    await screen.findAllByText('sample.stl');
     goTo('#/model/-1');
     await screen.findByRole('heading', { name: /sample\.stl/ });
     expect(screen.queryByRole('heading', { name: 'Notes' })).toBeNull();
@@ -292,9 +277,29 @@ describe('note icon in the library', () => {
 });
 
 describe('demo api', () => {
-  it('cannot read or save notes', async () => {
+  it('keeps notes in memory, and gives them to the search and the cards', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ samples: [model(-1, 'sample.stl', { source: 'sample' })] }),
+      }),
+    );
     const api = createDemoApi();
-    await expect(api.getNotes(1)).rejects.toThrow(/demo/);
-    await expect(api.setNotes(1, 'x')).rejects.toThrow(/demo/);
+    expect(await api.getNotes(-1)).toBe('');
+    expect(await api.listNotes()).toEqual([]);
+
+    expect(await api.setNotes(-1, '  Prints at 0.12 mm  ')).toBe('Prints at 0.12 mm');
+
+    expect(await api.getNotes(-1)).toBe('Prints at 0.12 mm');
+    expect(await api.listNotes()).toEqual([{ id: -1, notes: 'Prints at 0.12 mm' }]);
+    expect((await api.listSamples())[0]?.hasNotes).toBe(true);
+    expect(await createDemoApi().getNotes(-1)).toBe('');
+
+    await api.setNotes(-1, '');
+    expect((await api.listSamples())[0]?.hasNotes).toBe(false);
+    await expect(api.setNotes(-1, 'x'.repeat(1001))).rejects.toThrow(/too long/);
+    await expect(api.setNotes(-99, 'x')).rejects.toThrow(/isn’t in the demo/);
+    vi.unstubAllGlobals();
   });
 });
